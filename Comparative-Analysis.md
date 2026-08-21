@@ -10,7 +10,7 @@ Writer"), looking for concrete features worth adopting.
 | :--- | :--- | :--- | :--- |
 | Primary Goal | General purpose web research | Incremental local wiki | Academic literature review |
 | Output Format | Markdown (`final_report.md`) | Interlinked Obsidian pages | APA `.docx` manuscript |
-| Search Engine | DuckDuckGo, snippets + top 1 fetch | Keyword + vector hybrid on the wiki | OpenAlex, Scopus, Semantic Scholar, Exa |
+| Search Engine | DuckDuckGo by default, Tavily/Brave optional, snippets + top 1 fetch | Keyword + vector hybrid on the wiki | OpenAlex, Scopus, Semantic Scholar, Exa |
 | Knowledge State | Ephemeral, per run session folders | Persistent, living wiki | Ephemeral, one study draft |
 | Verification Gate | URL presence + term overlap | Review queue, user managed | Strict DOI lookup, journal rank, peer critique |
 
@@ -24,13 +24,18 @@ automatic `[[Page Name]]` cross linking so Obsidian resolves a visual graph, and
 
 ## Versus `CYC2002tommy/Deep-Research-Agent`
 
-DeepDelve relies on DuckDuckGo even for `AcademicSearcher`, pulling general web content instead of
-scholarly metadata. `CYC2002tommy` integrates OpenAlex, Semantic Scholar, and Scopus directly, with
-strict DOI validation and journal rank screening. Worth adopting: an `academic_search` tool against
-the free OpenAlex API, journal quality filtering to avoid predatory or low tier sources, a
-`verify_doi` tool against CrossRef, and elevating the existing "Global Critic" pass into a real peer
-review simulation checking for sample size limitations, overgeneralization, and conflicts of
-interest.
+> [!NOTE]
+> `AcademicSearcher` now has a real, optional Tavily or Brave search backend, not DuckDuckGo only.
+> That's still general web search, though, not scholarly metadata; the actual gap this section
+> describes (no OpenAlex/DOI/journal-rank layer) is still real and unimplemented.
+
+DeepDelve's `AcademicSearcher` pulls general web content instead of scholarly metadata, whichever
+search backend it's using. `CYC2002tommy` integrates OpenAlex, Semantic Scholar, and Scopus
+directly, with strict DOI validation and journal rank screening. Worth adopting: an
+`academic_search` tool against the free OpenAlex API, journal quality filtering to avoid predatory
+or low tier sources, a `verify_doi` tool against CrossRef, and elevating the existing "Global
+Critic" pass into a real peer review simulation checking for sample size limitations,
+overgeneralization, and conflicts of interest.
 
 ## A rough implementation sketch
 
