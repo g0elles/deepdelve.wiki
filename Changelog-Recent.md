@@ -1,7 +1,43 @@
-# Changelog: Recent, Part I (2026-07-28 through 2026-08-17)
+# Changelog: Recent, Part I (2026-07-28 through 2026-08-20)
 
 Part 1 of the [Changelog](Changelog), most recent entries first. Continues into
 [Part II](Changelog-Recent-2).
+
+## 2026-08-19 through 2026-08-20: `ministral-3:8b` investigated to a BLOCKED verdict, three real engine bugs found and fixed along the way
+
+Full verdict and evidence trail live in [Model Bake off](Model-Bakeoff). This entry covers the three
+real, permanent DeepDelve-side fixes the investigation surfaced along the way, independent of this
+candidate's own fate.
+
+`check_report_underuses_findings` had a boundary bug: `ratio >= threshold` let a report through when
+it dropped exactly half its real sources (2 of 4 cited, ratio exactly 0.5 against a 0.5 default
+threshold), silently passing any run landing precisely on the threshold. Caught by directly reading
+a 0.750-scored report rather than trusting the score, the report was missing an entire city from a
+two-city comparison query despite `findings.md` having clean sources for it the whole time; three
+real baseline `gpt-oss` runs at the identical score genuinely covered both cities, confirming this
+wasn't normal for that score band. Fixed: `>=` to `>`, now fails closed on the boundary. The existing
+structural test suite's scenario for this exact check had been asserting the old pass-on-boundary
+behavior explicitly; updated to assert the corrected fail-closed behavior instead.
+
+The writer-dispatch fallback path's error handling was undiagnosable: five `except Exception:` sites
+around `_dispatch_writer_review_fix` discarded the real exception entirely, no message, no
+traceback, logged nowhere, so a Review/Fix-stage failure could only ever be described as "something
+raised," never root caused. Fixed to `except Exception as e:` with `{type(e).__name__}: {e}` folded
+into the notify message at all five sites. This immediately paid for itself the same session: it
+surfaced a crash on the very next run that a prior, unrelated fix had wrongly been credited with
+avoiding, see below.
+
+A new `_is_transient_ollama_json_error`/`_dispatch_task_retrying_transient_json_error` wrapper
+retries a writer dispatch once, unchanged, specifically for a narrow, real, open upstream Ollama bug
+(`ollama/ollama#6351`, `#12064`) that corrupts a tool call's JSON whenever its argument content
+contains a raw newline. Wired into all four dispatch call sites inside `_dispatch_writer_review_fix`
+(Write, Write-retry, Review, Fix), the one shared choke point every writer role routes through, so
+one fix covers Builder, FindingsWriter, and both of their per-facet dispatch variants at once. Live
+tested: confirmed insufficient on its own at low temperature, since near-deterministic decoding
+reproduces the same broken byte sequence on retry, the exact operating mode this model needs per its
+own vendor docs for reliable tool calling. Kept in the codebase regardless, since it's still a
+correct, real mitigation for any candidate hitting this bug under normal sampling temperatures, just
+not sufficient alone for a model pinned to near-zero temperature.
 
 ## 2026-08-17: seven real bugs found and fixed across 6 live runs
 
