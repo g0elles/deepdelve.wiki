@@ -1,31 +1,30 @@
 **[Home](Home)**
 
 **History**
-- [Changelog](Changelog)
-  - [Recent](Changelog-Recent)
-  - [Findings From Live Testing](Changelog-Findings)
-  - [Investigation Log I](Changelog-Investigation-Log)
-  - [Investigation Log II](Changelog-Investigation-Log-2)
-- [Completed](Completed)
+* [Changelog](Changelog)
+  * [Recent](Changelog-Recent)
+  * [Findings From Live Testing](Changelog-Findings)
+  * [Investigation Log I](Changelog-Investigation-Log)
+  * [Investigation Log II](Changelog-Investigation-Log-2)
+* [Completed](Completed)
 
 **Model Research**
-- [Model Bake-off](Model-Bakeoff)
-- [Literature Review](Literature-Review)
-  - [Verified Papers](Literature-Review-Verified-Papers)
-  - [Leads & Corrections](Literature-Review-Leads-And-Corrections)
-  - [Architecture Synthesis](Literature-Review-Architecture-Synthesis)
-  - [Hardware & Serving](Literature-Review-Hardware-And-Serving)
-  - [Bake-off Findings I](Literature-Review-Bakeoff-Findings)
-  - [Bake-off Findings II](Literature-Review-Bakeoff-Findings-2)
+* [Model Bake off](Model-Bakeoff)
+* [Literature Review](Literature-Review)
+  * [Verified Papers](Literature-Review-Verified-Papers)
+  * [Leads & Corrections](Literature-Review-Leads-And-Corrections)
+  * [Architecture Synthesis](Literature-Review-Architecture-Synthesis)
+  * [Hardware & Serving](Literature-Review-Hardware-And-Serving)
+  * [Bake off Findings I](Literature-Review-Bakeoff-Findings)
+  * [Bake off Findings II](Literature-Review-Bakeoff-Findings-2)
 
 **Reviews & Audits**
-- [Academic Compliance Review](Academic-Compliance-Review)
-- [Comparative Analysis](Comparative-Analysis)
-- [Landscape Survey](Landscape-Survey)
-- [Codebase Review](Codebase-Review)
+* [Academic Compliance Review](Academic-Compliance-Review)
+* [Comparative Analysis](Comparative-Analysis)
+* [Landscape Survey](Landscape-Survey)
+* [Codebase Review](Codebase-Review)
 
 **Reference**
-- [References](References)
+* [References](References)
 
----
 [Main repo](https://github.com/g0elles/deepdelve)

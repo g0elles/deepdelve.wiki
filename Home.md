@@ -1,53 +1,55 @@
 # DeepDelve Wiki
 
-Historical and reference material moved out of the main repo to keep its working docs (README,
-ARCHITECTURE, METHODOLOGY, ROADMAP) focused on what's currently true and currently open. Use the
-sidebar to navigate, or browse by category below.
+This wiki holds the historical and reference material that used to live inside the main repo. We
+moved it out so the working docs (README, ARCHITECTURE, METHODOLOGY, ROADMAP) can stay focused on
+what's currently true and currently open. Use the sidebar to jump around, or browse by category
+below.
 
 ## History
 
-Dated incident logs and closed-out work.
+Dated incident logs and closed out work.
 
-- **[Changelog](Changelog)** — dated history of the model bake-off, live-testing incidents, and
-  architecture fixes, split into parts (Recent, Findings From Live Testing, and a two-part earlier
-  Investigation Log). Was `ROADMAP.md`'s "History" section.
-- **[Completed](Completed)** — finished ROADMAP items, a flat list rather than a dated log. Was
-  `ROADMAP.md`'s "Completed" section.
+* **[Changelog](Changelog)**: the dated history of the model bake off, live testing incidents, and
+  architecture fixes. Split into a few parts (Recent, Findings From Live Testing, and a two part
+  Investigation Log). This used to be `ROADMAP.md`'s "History" section.
+* **[Completed](Completed)**: finished ROADMAP items, listed flat rather than as a dated log. This
+  used to be `ROADMAP.md`'s "Completed" section.
 
 ## Model Research
 
 Everything about which model DeepDelve runs on, and why.
 
-- **[Model Bake-off](Model-Bakeoff)** — full local-model bake-off history and verdicts, one entry
-  per candidate tried. Was `MODELS.md`.
-- **[Literature Review](Literature-Review)** — SOTA literature review backing DeepDelve's
-  architecture decisions, split into 6 parts by topic (Verified Papers, Leads & Corrections,
-  Architecture Synthesis, Hardware & Serving, and a two-part Bake-off Findings). Was `RESEARCH.md`.
+* **[Model Bake off](Model-Bakeoff)**: the full local model bake off history and verdicts, one
+  entry per candidate tried. This used to be `MODELS.md`.
+* **[Literature Review](Literature-Review)**: the SOTA literature review behind DeepDelve's
+  architecture decisions, split into six parts by topic (Verified Papers, Leads & Corrections,
+  Architecture Synthesis, Hardware & Serving, and a two part Bake off Findings). This used to be
+  `RESEARCH.md`.
 
 ## Reviews & Audits
 
 Standalone reviews of DeepDelve against its own goals and against comparable projects.
 
-- **[Academic Compliance Review](Academic-Compliance-Review)** — audit of DeepDelve against its
-  primary reference paper (DelveAgent, arXiv:2606.18648) and the 2026 literature. Was
+* **[Academic Compliance Review](Academic-Compliance-Review)**: an audit of DeepDelve against its
+  primary reference paper (DelveAgent, arXiv:2606.18648) and the 2026 literature. This used to be
   `feedback/academic_compliance_and_literature.md`.
-- **[Comparative Analysis](Comparative-Analysis)** — DeepDelve vs. `nashsu/llm_wiki` and
-  `CYC2002tommy/Deep-Research-Agent`. Was `feedback/comparative_analysis.md`.
-- **[Landscape Survey](Landscape-Survey)** — survey of the open-source deep research agent
-  landscape and architectural patterns considered for DeepDelve. Was
+* **[Comparative Analysis](Comparative-Analysis)**: DeepDelve compared against `nashsu/llm_wiki`
+  and `CYC2002tommy/Deep Research Agent`. This used to be `feedback/comparative_analysis.md`.
+* **[Landscape Survey](Landscape-Survey)**: a survey of the open source deep research agent
+  landscape and the architectural patterns we considered for DeepDelve. This used to be
   `feedback/deep_research_landscape.md`.
-- **[Codebase Review](Codebase-Review)** — a strict architecture/code critique of DeepDelve. Was
-  `feedback/project_review.md`.
+* **[Codebase Review](Codebase-Review)**: a strict architecture and code critique of DeepDelve.
+  This used to be `feedback/project_review.md`.
 
 ## Reference
 
-- **[References](References)** — full bibliography backing DeepDelve's architecture decisions.
-  Was README.md's "References" section.
+* **[References](References)**: the full bibliography behind DeepDelve's architecture decisions.
+  This used to be README.md's "References" section.
 
 ## Elsewhere
 
 For setup, current architecture, and what's still open, see the main repo:
 [README](https://github.com/g0elles/deepdelve#readme),
 [ARCHITECTURE.md](https://github.com/g0elles/deepdelve/blob/main/ARCHITECTURE.md),
-[METHODOLOGY.md](https://github.com/g0elles/deepdelve/blob/main/METHODOLOGY.md),
+[METHODOLOGY.md](https://github.com/g0elles/deepdelve/blob/main/METHODOLOGY.md), and
 [ROADMAP.md](https://github.com/g0elles/deepdelve/blob/main/ROADMAP.md).
