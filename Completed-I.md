@@ -2,7 +2,9 @@
 
 Part 1 of the [Completed](Completed) list of finished ROADMAP items.
 
-**Builder duplicate section bug** (2026-08-17). An `edit_workspace_file` call anchored its
+## Builder duplicate section bug
+
+(2026-08-17). An `edit_workspace_file` call anchored its
 `old_string` on a bare heading, so the pre-existing bullet under it never got matched, stayed in
 place, and a retyped copy landed right in front of it, producing two near-identical report sections.
 Fixed at two layers: prompt instructions now say to anchor an adding edit on the boundary of
@@ -11,7 +13,9 @@ existing content, never retype it, and a new structural check,
 report against every other for word overlap. Live validated against the real incident's report: it
 correctly flags the one real duplicate and nothing else.
 
-**Citation misattribution** (2026-08-17). Four real, accurately worded figures were traced verbatim
+## Citation misattribution
+
+(2026-08-17). Four real, accurately worded figures were traced verbatim
 to one fetched source but cited to a different, also-fetched URL, passing the hard grounding gate
 (both URLs real) and the term overlap gate (both pages happened to share a bare year). The number
 regex behind that gate was too narrow to ever extract the actual figures as checkable terms. Fixed
@@ -22,7 +26,9 @@ commas from the claim but not the source, false-positiving genuinely supported f
 normalizing both sides. Re-validated: the false positives resolved and two more previously unnoticed
 real grounding failures in the same report got caught for free.
 
-**Output/export gaps, plus an optional HTTP API and web UI** (2026-08-02). Fixed folder name
+## Output/export gaps, plus an optional HTTP API and web UI
+
+(2026-08-02). Fixed folder name
 collisions for long queries sharing a prefix (a hash suffix), added a `references.bib` built from
 what the report actually cites (not the raw fetched list), added `--seed-doc`/`/seed-doc` local
 document ingestion mirroring the existing seed-URL pattern, and an optional PDF export via pandoc.
@@ -42,7 +48,8 @@ the stakes. The same session also folded in an SSRF guard on outbound fetches (c
 resolved target, including redirect hops, against private/loopback ranges), trimmed traceback
 leakage to the model, and added `test_tools.py` pinning the new guard.
 
-**Completion check starvation, 8 instances fixed then replaced with one structural mechanism**
+## Completion check starvation, 8 instances fixed then replaced with one structural mechanism
+
 (2026-07-31). A check that isn't Builder/FindingsWriter-fixable and never caps its own firing wins
 first match on every attempt, permanently starving every check below it. Six live incidents got
 patched one by one the same night before the user stopped incident-by-incident patching: "we're
@@ -55,10 +62,15 @@ replacing a buggy hand-written lambda that a live trace proved was dead code. A 
 asserts every non-self-resolving check calls `_capped`, so a future check that skips it fails CI
 immediately. Grounded in real prior art (OS scheduler aging, the circuit breaker pattern, Chain of
 Responsibility). Live verified: a fresh run converged cleanly through the full check chain with no
-starvation. One honest caveat: this doesn't fix the model's own tendency to abandon the harder half
-of a multi-facet query, a separate, still open capability gap.
+starvation.
 
-**`check_task_verification_flagged` escalation streak fragmentation** (2026-07-29). Two live runs
+> [!NOTE]
+> This doesn't fix the model's own tendency to abandon the harder half of a multi-facet query, a
+> separate, still open capability gap.
+
+## `check_task_verification_flagged` escalation streak fragmentation
+
+(2026-07-29). Two live runs
 got stuck cycling the same problem for their entire retry budget without ever escalating, root
 caused via `_run_state.json`: a sibling check (`check_untracked_delegation`) firing once in between,
 itself a symptom of the model not complying with the first check's directive, was resetting the
@@ -66,7 +78,9 @@ escalation streak to zero. Fixed by treating that specific sibling problem as a 
 break. A related bug (`.warning`'s human-facing text was a static string regardless of which
 escalation branch actually fired) was fixed with three distinct messages.
 
-**`check_report_underuses_evidence`, a Builder-stage per-task coverage check** (2026-07-29). The
+## `check_report_underuses_evidence`, a Builder-stage per-task coverage check
+
+(2026-07-29). The
 existing findings-stage check guarantees every covered task has a URL surviving into
 `findings.md`, but nothing guaranteed Builder's own selection represented every task; a flat
 citation ratio can pass while every surviving citation comes from one task, confirmed live when
@@ -75,7 +89,9 @@ larger sibling task's raw source count. Literature grounded (arXiv:2412.08795 va
 per-cluster presence check as a cheap fairness proxy). Live smoke tested: correctly stayed silent on
 a report that unevenly but genuinely covered both tasks.
 
-**Check priority shadowing** (2026-07-29). The same smoke test surfaced a second bug once the actual
+## Check priority shadowing
+
+(2026-07-29). The same smoke test surfaced a second bug once the actual
 report content, not just crash-freedom, got read: `check_uncited_claims` never got a turn across 3
 attempts because a higher-priority check kept winning, traced to an internal ordered if-chain
 returning only its first hit, so any check keyed off the single shared problem string could be
@@ -86,7 +102,9 @@ silently breaking an earlier requirement). Fixed by extracting the cheap sub-che
 that returns every hit, not just the first, and surfacing the extras as addendum text without
 changing which single verdict is "the" recorded problem or touching the escalation counters.
 
-**FindingsWriter evidence base quality, two fixes plus the real root cause** (2026-07-21 through
+## FindingsWriter evidence base quality, two fixes plus the real root cause
+
+(2026-07-21 through
 2026-07-22). A live run abandoned a complete, in-budget 30-finding evidence base ("we don't see
 them here," its own words) and re-read raw source files by hand instead, writing `findings.md` from
 1 of 33 findings. Fix 1 filtered relevance-flagged findings out of the citable list. Fix 2 threaded
@@ -106,7 +124,9 @@ real URL individually citable. Live confirmed closed: the evidence base collapse
 from 15 raw findings, `findings.md` wrote all 5, and the first dispatch called the write tool
 directly with zero blocked reads, the fastest, cleanest convergence of any tested run.
 
-**Shared quota starvation** (2026-07-21). A live benchmark failed outright, `thin_coverage` firing 4
+## Shared quota starvation
+
+(2026-07-21). A live benchmark failed outright, `thin_coverage` firing 4
 times, after one sibling task consumed 26 tool-call log lines while its four siblings got 1 each,
 the model's own narration admitting the search quota was exhausted. Two fixes: the existing per-task
 quota rescue required proof of a prior successful fetch, which `web_search` never populates, exactly
@@ -126,7 +146,9 @@ tool call but held only 1 of 33 real findings, since no check verifies "findings
 everything found," only that it exists and is formatted correctly. Converted a total-loss failure
 into a partial-loss one, real progress but not a full fix.
 
-**Four literature-backed synthesis and reliability candidates** (2026-07-22). Findings ordering: a
+## Four literature-backed synthesis and reliability candidates
+
+(2026-07-22). Findings ordering: a
 pure positional zigzag/sandwich reorder (drawing on "Lost in the Middle" and PING's Anchor Effect)
 keeps every finding within one hop of a context edge instead of drifting toward the middle as a run
 accumulates findings. A propagation-aware hallucination check, narrowed from PING's full design
@@ -140,12 +162,16 @@ turned out to already exist in the prompts, so it shipped as verification instea
 gives up early rather than nudging gently, so on the third consecutive identical problem the system
 now grants one extra attempt for a genuine full rebuild instead of a targeted fix.
 
-**Engine-driven iterative deepening** (2026-07-19). Each round's findings carry a follow-up
+## Engine-driven iterative deepening
+
+(2026-07-19). Each round's findings carry a follow-up
 directions section; when thin coverage fires, unconsumed directions get geometrically narrowed
 (`newBreadth = ceil(breadth/2)`) and dispatched directly, bypassing the Planner, so the engine drives
 the extra research round rather than hoping the model chooses to loop.
 
-**A non-generative routing classifier for `delegate_tasks`'s `agent_id`** (2026-07-20). Small/mid
+## A non-generative routing classifier for `delegate_tasks`'s `agent_id`
+
+(2026-07-20). Small/mid
 models fail disproportionately at structured serialization, confirmed live at ~4.9% of real
 delegation calls using a hallucinated but well-formed agent id. Routing moved from free generation to
 a frozen sentence embedding plus logistic regression, reject-and-nudge, not silent override. Trained
@@ -168,7 +194,9 @@ rejections. A second, unrelated bug found in that same re-test (the report dropp
 academic section because a run hit 3 remediation cycles that each burned read quota) was newly found,
 not fixed, in this session.
 
-**Sub-agent dispatches had no wall-clock deadline at all.** An earlier fix gave the CLI's top-level
+## Sub-agent dispatches had no wall-clock deadline at all
+
+An earlier fix gave the CLI's top-level
 loop a real deadline via `asyncio.wait_for`, but that fix never propagated to the orchestrator's
 single-task dispatch path, which relied entirely on the raw HTTP client's blunt ~600 second default
 timeout, discarding the whole in-progress response on trip instead of degrading gracefully. Root
