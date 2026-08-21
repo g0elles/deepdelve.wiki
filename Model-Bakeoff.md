@@ -69,6 +69,24 @@ capability was cleanly tested.
   system, with no grounding layer comparable to DeepDelve's. Two attempts, both impractical, one
   killed for being too slow while genuinely making progress, one making zero progress at all
   despite a faster smoke test.
+* **`ministral-3:8b`** (~6GB, Mistral's own Dec 2025 core library model, a distinct, newer family
+  from the already disqualified October 2024 `Ministral-8B-Instruct-2410`): BLOCKED, not
+  disqualified, not passed, by an open, unfixed upstream Ollama bug (`ollama/ollama#6351`,
+  `#12064`) that corrupts a tool call's JSON whenever its content contains a raw newline, hit on
+  both the native and OpenAI compat endpoints. Isolated smoke tests were the best of any candidate
+  tried this session (5/5 and 3/3 real structured calls). Two real setup gaps got found and fixed
+  first, a bare Ollama tag silently serving at 4096 tokens instead of this project's 16K floor, and
+  a temperature far above Mistral's own documented ceiling for agentic reliability; fixing both
+  took the score from a crash to 0.750, tying the `gpt-oss` baseline on one run. But across 5 full
+  live runs, the JSON bug fired in 4 of 5, confirmed independent of context, temperature, and
+  endpoint choice, and a retry-on-failure workaround didn't help either, since the
+  near-deterministic decoding needed for Mistral's own tool calling reliability reproduces the same
+  broken byte sequence on retry. The underlying research quality is genuinely good when a run
+  completes clean. A real path back to vLLM (which has an official Ministral-3 recipe) was
+  researched and ruled out, no pre-quantized checkpoint exists for this model at any size that fits
+  this card, and every fallback path either reopens the ROCm bitsandbytes blocker already closed
+  elsewhere or adds unproven risk. Closed out pending an upstream Ollama fix or a deliberate future
+  AWQ self-quantization effort, not something to retry blindly.
 
 ## Not attempted
 
@@ -76,9 +94,9 @@ capability was cleanly tested.
 any pull, their real footprint (or the smallest available quant) exceeds this card's 17.1GB VRAM
 budget. A shortlist of narrow function calling finetunes (`xLAM-2-8b-fc-r`, `watt-tool-8B`,
 `ToolACE-8B`) stays deprioritized, since narrow finetunes overfit to schema correctness at the cost
-of general instruction following. One literature lead not yet read in full: *AgentFloor: How Far Up
-the Tool Use Ladder Can Small Open Weight Models Go?* (arXiv:2605.00334), worth a full read before
-committing more GPU time to this search.
+of general instruction following. *AgentFloor: How Far Up the Tool Use Ladder Can Small Open Weight
+Models Go?* (arXiv:2605.00334) has since been read in full, see the
+[Literature Review](Literature-Review-Bakeoff-Findings-2)'s AgentFloor section for what it found.
 
 ## Hosted
 
