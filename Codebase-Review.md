@@ -1,114 +1,156 @@
 # DeepDelve Codebase Review & Critique
 
-This document contains a comprehensive, strict review of the **DeepDelve** project. It evaluates the architecture, state management, grounding systems, and specific bug patterns found in the codebase. 
+This document is a comprehensive, strict review of the DeepDelve project. It looks at the
+architecture, state management, grounding systems, and specific bug patterns found in the
+codebase.
 
----
+## Executive summary
 
-## 1. Executive Summary
-DeepDelve is a 3-tier multi-agent deep research assistant that improves significantly upon its predecessor. Its primary architectural strengths are:
-- **Per-Attempt Quota Top-Up**: Resolves the retry quota starvation bug structurally.
-- **Auto-Fetch Fusion**: Combines search and fetch to prevent LLMs from shortcutting to snippets.
-- **Artifact Quarantine**: Renames flawed drafts aside to prevent the model from re-conditioning on its own mistakes.
-- **Deterministic URL Grounding**: Centralized tracking of URLs fetched via `fetch_url_to_workspace` rather than trusting the model's narration.
+DeepDelve is a three tier multi agent deep research assistant that improves significantly on its
+predecessor. Its main architectural strengths are per attempt quota top up, which structurally
+resolves the retry quota starvation bug; auto fetch fusion, which combines search and fetch so the
+LLM can't shortcut to just reading snippets; artifact quarantine, which renames flawed drafts
+aside so the model can't re condition on its own mistakes; and deterministic URL grounding, a
+centralized way of tracking which URLs were actually fetched via `fetch_url_to_workspace`, rather
+than trusting the model's own narration about what it did.
 
-However, a strict code audit has revealed several latent design flaws, thread-safety violations, and broken fallbacks that undermine its production readiness.
+That said, a strict code audit turned up several latent design flaws, thread safety violations,
+and broken fallbacks that get in the way of production readiness.
 
----
+## Root cause of the salvage fallback defect
 
-## 2. Deep-Dive: Root-Cause of the Salvage Fallback Defect
-One of the key issues tracked in the roadmap is: **"salvage doesn't fire on a second quarantine."** 
+One of the issues tracked in the roadmap is that salvage doesn't fire on a second quarantine.
+Here's what's actually going on.
 
-### A. The Mechanics of the Defect
-The salvage fallback (`_salvage_narrated_report`) is designed to capture reports that the model narrates in chat text but fails to write via the `write_workspace_file` tool. However, the current implementation is flawed due to **recency bias** and **per-turn state resets**:
+**The mechanics of the defect.** The salvage fallback, `_salvage_narrated_report`, is meant to
+capture reports that the model narrates as chat text but never actually writes through the
+`write_workspace_file` tool. The current implementation is flawed because of recency bias
+combined with per turn state resets. In CLI mode (`run_cli` in
+[tui.py](file:///mnt/nuevovol/Projects/AI%20shit/Building_Tools/deep-research-agent/src/engine/tui.py#L1714)),
+the text accumulator gets reset at the start of every iteration of the execution loop:
 
-1. **The Turn Reset in CLI (`run_cli` in [tui.py](file:///mnt/nuevovol/Projects/AI%20shit/Building_Tools/deep-research-agent/src/engine/tui.py#L1714)):**
-   At the start of each iteration in the execution loop, the text accumulator is reset:
-   ```python
-   while has_requests:
-       has_requests = False
-       user_input_requests = []
-       turn_text = ""  # <-- RESET HERE
-   ```
-2. **The Turn Reset in TUI (`run_agent` in [tui.py](file:///mnt/nuevovol/Projects/AI%20shit/Building_Tools/deep-research-agent/src/engine/tui.py#L853)):**
-   In TUI mode, `state["current_msg"]` is explicitly cleared to `None` whenever a function call or result is processed:
-   ```python
-   elif content.type == "function_result":
-       ...
-       state["current_msg"] = None  # <-- WIPE HERE
-   ```
+```python
+while has_requests:
+    has_requests = False
+    user_input_requests = []
+    turn_text = ""  # <-- RESET HERE
+```
 
-### B. Trace of the Failure Mode (Academic Eval Item 3)
-Let's trace how this happened in the actual session log `session_ffe5dbc7-4730-4093-98e3-8d51d4dbb0ac.json`:
-- **Attempt 1 (First Check):** The required artifact `final_report.md` was missing. The system nudged the model, returning `should_continue = True`.
-- **Attempt 2 (Second Check):** The agent called `write_workspace_file`, but the report cited ungrounded URLs (`https://arxiv.org/html/2603.26718v2` and `https://www.facebook.com/...`). The grounding check failed, **quarantined** `final_report.md` as `final_report.md.rejected_attempt_2`, and nudged the model again.
-- **Attempt 3 (Third Check):** The model delegated research, got results, and then **narrated the entire correct report as chat text** (including a python code snippet showing how to write the file, but without actually invoking the `write_workspace_file` tool).
-- **The System Check:** Since the tool was not called, `final_report.md` was missing. `problem` was set to `"missing_artifact"`. 
-- **The Loop Transition:** Since `attempt = 2` (which is `< MAX_COMPLETION_CHECK_ATTEMPTS` of 3), the completion check returned `True`, advancing the attempt counter to `3` and instructing the model: `SYSTEM WARNING: THIS IS YOUR FINAL ATTEMPT... Pushing agent to create it.`
-- **Attempt 4 (Final Check):** The loop executed one last time. But the model, seeing the final nudge, either produced nothing, errored out, or reached its token limit. Thus, `turn_text` (or `state["current_msg"]`) for this final iteration was `""` (empty string).
-- **Budget Exhausted:** The loop exited. The system checked if it should salvage the report. However, it called `_salvage_narrated_report(..., last_assistant_text=turn_text)` where `turn_text` was `""`.
-- **Conclusion:** The long, highly-accurate report narrated in **Attempt 3** was thrown away because the system only checked the text of the *immediate last turn* (Attempt 4), which was empty.
+In TUI mode (`run_agent`, same file, around
+[line 853](file:///mnt/nuevovol/Projects/AI%20shit/Building_Tools/deep-research-agent/src/engine/tui.py#L853)),
+`state["current_msg"]` gets explicitly cleared to `None` whenever a function call or result is
+processed:
 
-### C. TUI-Specific Salvage Failure
-In TUI mode, salvage is **structurally impossible** in almost all cases. Because `state["current_msg"]` is cleared to `None` on any function call or result, if the model narrates a draft and then invokes *any* tool (e.g., `think_tool`, `write_todos`), `turn_msg` becomes `None` before `run_completion_check` runs. Thus, `last_assistant_text` is passed as `""` and salvage is skipped.
+```python
+elif content.type == "function_result":
+    ...
+    state["current_msg"] = None  # <-- WIPE HERE
+```
 
----
+**Tracing the failure mode (Academic Eval Item 3).** Here's how this actually played out in a real
+session log, `session_ffe5dbc7-4730-4093-98e3-8d51d4dbb0ac.json`. On attempt 1, the required
+artifact `final_report.md` was missing, so the system nudged the model and returned
+`should_continue = True`. On attempt 2, the agent called `write_workspace_file`, but the report
+cited ungrounded URLs (`https://arxiv.org/html/2603.26718v2` and `https://www.facebook.com/...`).
+The grounding check failed, quarantined `final_report.md` as
+`final_report.md.rejected_attempt_2`, and nudged the model again. On attempt 3, the model
+delegated research, got real results back, and then narrated the entire correct report as chat
+text, including a Python snippet showing how it would write the file, but never actually invoked
+`write_workspace_file`. Since the tool was never called, `final_report.md` was still missing, so
+`problem` got set to `"missing_artifact"`. Because the attempt counter was still under
+`MAX_COMPLETION_CHECK_ATTEMPTS` of 3, the completion check returned `True` again, advanced the
+attempt counter to 4, and told the model this was its final attempt. On attempt 4, the loop ran
+one last time, but the model, seeing the final warning, either produced nothing, errored out, or
+hit its token limit, so `turn_text` (or `state["current_msg"]`) for this last iteration ended up
+being an empty string. When the budget ran out, the system checked whether it should salvage the
+report, but it called `_salvage_narrated_report(..., last_assistant_text=turn_text)` with
+`turn_text` already empty. The long, highly accurate report the model had narrated back on attempt
+3 was simply thrown away, because the system only ever checks the text of the immediate last turn,
+and that turn happened to be empty.
 
-## 3. Critical Code Flaws & Architectural Critiques
+**Why it's even worse in TUI mode.** Salvage is structurally impossible there in almost all cases.
+Because `state["current_msg"]` gets cleared to `None` on any function call or result, if the model
+narrates a draft and then invokes any tool at all, even something like `think_tool` or
+`write_todos`, `turn_msg` becomes `None` before `run_completion_check` even runs. So
+`last_assistant_text` ends up as an empty string and salvage gets skipped entirely.
 
-### Critique A: Purely Prompt-Based (Soft) Specialist Separation
-Tiers 2 and 3 are architecturally separated in `app.py` into distinct sub-agents:
-- Tier 2: `WebSearcher` vs. `AcademicSearcher`
-- Tier 3: `DocumentAnalyzer` vs. `DataAnalyzer`
+## Critical code flaws and architectural critiques
 
-However, if you inspect the tool list definitions in [app.py](file:///mnt/nuevovol/Projects/AI%20shit/Building_Tools/deep-research-agent/src/app.py#L35-L72):
-- Both `WebSearcher` and `AcademicSearcher` are configured with the exact same tools: `[web_search, fetch_url_to_workspace, think_tool]`.
-- Both `DocumentAnalyzer` and `DataAnalyzer` are configured with: `[read_workspace_file, grep_workspace_file, think_tool]`.
+**Specialist separation is purely prompt based.** Tiers 2 and 3 are architecturally separated in
+`app.py` into distinct sub agents, `WebSearcher` versus `AcademicSearcher` at tier 2, and
+`DocumentAnalyzer` versus `DataAnalyzer` at tier 3. But if you actually inspect the tool list
+definitions in
+[app.py](file:///mnt/nuevovol/Projects/AI%20shit/Building_Tools/deep-research-agent/src/app.py#L35-L72),
+`WebSearcher` and `AcademicSearcher` are configured with the exact same tools
+(`[web_search, fetch_url_to_workspace, think_tool]`), and so are `DocumentAnalyzer` and
+`DataAnalyzer` (`[read_workspace_file, grep_workspace_file, think_tool]`). The specialization is
+entirely prompt driven. There are no hard tool or network level constraints actually enforcing the
+separation, so if the Planner misroutes a task, or the specialist model drifts from its prompt,
+the specialization just fails with no system level guardrail to catch it. A reasonable fix would
+be giving `AcademicSearcher` its own literature specific tools, like an arXiv or Semantic Scholar
+API tool, while barring `WebSearcher` from using academic filters. The Analyzers could similarly
+get their own distinct parser utilities: structured JSON or CSV extraction tools for
+`DataAnalyzer`, and semantic summarization tools for `DocumentAnalyzer`.
 
-**Problem:** The specialization is **100% prompt-driven**; there are no hard tool or network-level constraints enforcing the separation. If the Planner misroutes a task or if the specialist model suffers from prompt drift, the specialization fails with no system-level guardrails. 
+**Multi user concurrency and thread safety violations in `tui.py`.** In
+[tui.py](file:///mnt/nuevovol/Projects/AI%20shit/Building_Tools/deep-research-agent/src/engine/tui.py#L27-L30),
+the session events and IDs are module level globals:
 
-*Recommendation:* The `AcademicSearcher` should have distinct, literature-specific tools (e.g., an ArXiv or Semantic Scholar API tool), while `WebSearcher` should be barred from using academic filters. Likewise, the Analyzers should have distinct parser utilities (e.g., JSON/CSV structured extraction tools for `DataAnalyzer` and semantic summarization tools for `DocumentAnalyzer`).
-
-### Critique B: Multi-User Concurrency & Thread-Safety Violations in `tui.py`
-In [tui.py](file:///mnt/nuevovol/Projects/AI%20shit/Building_Tools/deep-research-agent/src/engine/tui.py#L27-L30), the session events and IDs are defined as global variables:
 ```python
 _session_events = []
 _current_call_by_source = {}
 _current_text_by_source = {}
 _current_session_id = str(uuid.uuid4())
 ```
-**Problem:** This design is highly stateful and completely thread-unsafe. While acceptable for a single-user CLI run, if DeepDelve is run in web mode (`python src/app.py --web` which serves the TUI using `textual-serve`), multiple users accessing the web application in parallel will share the *same* global session lists.
-- User A's logs and prompts will leak into User B's UI stream.
-- The shared lists will suffer from concurrent write corruption, causing the engine to crash with `IndexError` or `KeyError` inside `log_stream_content`.
 
-*Recommendation:* All session log lists and variables must be refactored into instance attributes of the Textual `App` class (e.g., `self._session_events`) or managed via task-isolated contextvars.
+This design is highly stateful and not thread safe at all. It's fine for a single user CLI run,
+but if DeepDelve runs in web mode (`python src/app.py --web`, which serves the TUI via
+`textual-serve`), multiple users hitting the web app at the same time will share these exact same
+global session lists. User A's logs and prompts can leak into User B's UI stream, and the shared
+lists are vulnerable to concurrent write corruption, which can crash the engine with an
+`IndexError` or `KeyError` inside `log_stream_content`. The fix here is to refactor all of these
+session log lists and variables into instance attributes of the Textual `App` class, something
+like `self._session_events`, or manage them through task isolated contextvars instead.
 
-### Critique C: Dead `findings` Store in `RunState`
-The `RunState` class in [run_state.py](file:///mnt/nuevovol/Projects/AI%20shit/Building_Tools/deep-research-agent/src/utils/run_state.py#L67) defines:
+**The `findings` store in `RunState` is effectively dead.** The `RunState` class in
+[run_state.py](file:///mnt/nuevovol/Projects/AI%20shit/Building_Tools/deep-research-agent/src/utils/run_state.py#L67)
+defines:
+
 ```python
 def add_finding(self, source_url: str, summary: str) -> None:
     self.data["findings"].append({"source_url": source_url, "summary": summary, ...})
 ```
-**Problem:** This function is never called anywhere in the codebase.
-- The agent framework executes and outputs content to the UI and workspace files, but the structured findings cache remains empty.
-- Because `findings` is never populated, the "Workflow as Knowledge" goal (reusing extracted facts to answer or verify future similar queries) is only half-implemented.
 
-*Recommendation:* The output of sub-agent runs inside `delegate_tasks` should be parsed, and their findings (URL + summary block) should be explicitly logged into `RunState` via `add_finding()`.
+This function is never called anywhere in the codebase. The agent framework runs and outputs
+content to the UI and to workspace files just fine, but the structured findings cache stays
+empty, since nothing ever populates it. That means the "Workflow as Knowledge" goal, reusing
+extracted facts to answer or verify future similar queries, is only half implemented. The fix is
+to have `delegate_tasks` parse the output of its sub agent runs and explicitly log each finding
+(URL plus summary block) into `RunState` via `add_finding()`.
 
-### Critique D: Capitalization Stopword Flaw in `_extract_salient_terms`
-The content-level grounding check extracts salient terms using regex in [tui.py](file:///mnt/nuevovol/Projects/AI%20shit/Building_Tools/deep-research-agent/src/engine/tui.py#L1270):
+**A capitalization stopword flaw in `_extract_salient_terms`.** The content level grounding check
+extracts salient terms with a regex in
+[tui.py](file:///mnt/nuevovol/Projects/AI%20shit/Building_Tools/deep-research-agent/src/engine/tui.py#L1270):
+
 ```python
 for m in re.finditer(r'\b[A-Z][a-zA-Z0-9]*(?:\s+[A-Z][a-zA-Z0-9]*){1,4}\b', text):
     phrase = m.group(0)
     if phrase.split()[0] not in _PROPER_NOUN_STOPWORDS:
         terms.add(phrase)
 ```
-**Problem:** The stopword check is a blunt instrument. If a multi-word proper noun begins with a stopword (e.g., `"The Python Programming Language"`, `"Ayanami0730_deep_research_bench"`, or `"A Multi-Agent Framework"`), the **entire phrase** is discarded because the first word matches `_PROPER_NOUN_STOPWORDS` (`"The"`, `"A"`, etc.).
-- This leads to false negatives in term extraction, causing the grounding check to miss legitimate semantic overlaps.
 
-*Recommendation:* The code should strip leading stopwords from the matched phrase (or split and filter them) rather than discarding the entire multi-word match.
+The stopword check here is a blunt instrument. If a multi word proper noun happens to start with a
+stopword, things like "The Python Programming Language," "Ayanami0730_deep_research_bench," or "A
+Multi Agent Framework," the entire phrase gets discarded, just because its first word matches
+`_PROPER_NOUN_STOPWORDS` (words like "The" or "A"). That leads to false negatives in term
+extraction, which means the grounding check can miss legitimate semantic overlaps. The fix is to
+strip leading stopwords from the matched phrase (or split and filter them) instead of throwing
+away the entire multi word match.
 
-### Critique E: DuckDuckGo Client Thread-Safety Risks
-In [web.py](file:///mnt/nuevovol/Projects/AI%20shit/Building_Tools/deep-research-agent/src/tools/web.py#L15), the DDGS client is initialized lazily using a singleton pattern:
+**DuckDuckGo client thread safety risks.** In
+[web.py](file:///mnt/nuevovol/Projects/AI%20shit/Building_Tools/deep-research-agent/src/tools/web.py#L15),
+the DDGS client is initialized lazily with a singleton pattern:
+
 ```python
 _ddgs_lock = threading.Lock()
 _ddgs_client = None
@@ -119,20 +161,25 @@ def get_ddgs_client():
         if _ddgs_client is None:
             _ddgs_client = DDGS()
 ```
-**Problem:** While the initialization is thread-safe, the *usage* of `_ddgs_client` is not. Since `delegate_tasks` runs sub-agent searches concurrently using `asyncio.gather`, multiple threads will invoke `client.text()` or `client.news()` concurrently on the *same* `DDGS` instance.
-- The `duckduckgo_search` library is not officially documented as thread-safe for concurrent calls on a single client instance.
-- High concurrency can lead to HTTP connection pooling issues, session pollution, or PyO3 interpreter lock contention.
 
-*Recommendation:* Instantiate `DDGS()` directly inside `_do_search` as a local, short-lived object instead of using a global singleton. It is extremely lightweight and safe to create per-search.
+The initialization itself is thread safe, but using `_ddgs_client` afterward isn't. Since
+`delegate_tasks` runs sub agent searches concurrently through `asyncio.gather`, multiple threads
+will end up calling `client.text()` or `client.news()` at the same time on that same `DDGS`
+instance. The `duckduckgo_search` library isn't officially documented as thread safe for
+concurrent calls on a single client instance, and high concurrency here can lead to HTTP
+connection pooling issues, session pollution, or interpreter lock contention. The fix is simple:
+instantiate `DDGS()` directly inside `_do_search` as a local, short lived object instead of
+reaching for a global singleton. It's extremely lightweight and perfectly safe to create fresh
+per search.
 
----
+## Actionable mitigation recommendations
 
-## 4. Actionable Mitigation Recommendations
+Here's how to fix these without breaking compatibility or introducing new regressions.
 
-To resolve these issues without breaking compatibility or introducing regressions, we recommend the following specific code improvements:
-
-### Fix 1: Robust History-Based Salvage
-Instead of relying on the single-turn `last_assistant_text` parameter, the completion check should look backwards through `_session_events` to find the most recent substantial text block generated by the primary Planner agent:
+**Fix 1, robust history based salvage.** Instead of relying on the single turn
+`last_assistant_text` parameter, the completion check should scan backward through
+`_session_events` to find the most recent substantial text block generated by the primary Planner
+agent:
 
 ```python
 def _find_last_planner_text(events: list) -> str:
@@ -151,7 +198,9 @@ def _find_last_planner_text(events: list) -> str:
                 return text_clean
     return ""
 ```
-In `run_completion_check`, the salvage condition can then be updated to:
+
+In `run_completion_check`, the salvage condition would then update to:
+
 ```python
 elif problem == "missing_artifact":
     salvage_text = _find_last_planner_text(_session_events)
@@ -159,11 +208,13 @@ elif problem == "missing_artifact":
         # Notify success...
 ```
 
-### Fix 2: Thread-Safe Log Refactoring
-Refactor `_session_events` and associated tracking dicts to be part of the `App` instance in TUI mode, or use a thread-local/context-local variable for CLI runs to guarantee isolated state per execution thread.
+**Fix 2, thread safe log refactoring.** Refactor `_session_events` and the associated tracking
+dicts into part of the `App` instance in TUI mode, or use a thread local or context local variable
+for CLI runs, so every execution thread gets its own isolated state.
 
-### Fix 3: Proper Noun Stopword Extraction Fix
-Modify `_extract_salient_terms` to strip leading stopwords instead of discarding:
+**Fix 3, proper noun stopword extraction fix.** Modify `_extract_salient_terms` to strip leading
+stopwords instead of discarding the whole phrase:
+
 ```python
 for m in re.finditer(r'\b[A-Z][a-zA-Z0-9]*(?:\s+[A-Z][a-zA-Z0-9]*){1,4}\b', text):
     phrase = m.group(0)
@@ -174,28 +225,37 @@ for m in re.finditer(r'\b[A-Z][a-zA-Z0-9]*(?:\s+[A-Z][a-zA-Z0-9]*){1,4}\b', text
         terms.add(" ".join(words))
 ```
 
----
+## A live CLI test case study
 
-## 5. Live CLI Test Case Study & Comparison
-We ran a live CLI test with the complex, time-sensitive query:
-`"Who eliminated Colombia from the 2026 FIFA World Cup?"`
+We ran a live CLI test with a complex, time sensitive query: "Who eliminated Colombia from the
+2026 FIFA World Cup?"
 
-### A. Ground Truth (Pre-Researched)
-- **Result:** Colombia was eliminated by **Switzerland** in the Round of 16.
-- **Match Details:** The match ended in a 0-0 draw after extra time. Switzerland won 4-3 in the subsequent penalty shootout.
-- **Context:** This occurred in June/July 2026, which is outside the training cutoff of standard local models.
+**Ground truth, researched ahead of time.** Colombia was eliminated by Switzerland in the round of
+16. The match ended 0 to 0 after extra time, and Switzerland won the penalty shootout 4 to 3. This
+happened in June or July 2026, which is outside the training cutoff of standard local models.
 
-### B. Agent Execution Timeline
-1. **Attempt 1 (Factual Lookup):** The agent attempted to answer from memory, claiming the qualifying format was not decided. The completion check flagged this as `not_delegated` and forced research.
-2. **Attempt 2 (Planning):** The agent wrote a plan but still did not delegate. Flagged as `not_delegated` again.
-3. **Attempt 3 (Research):** The agent finally called `delegate_tasks`. A specialist performed a search, auto-fetched a Sporting News page, and stored the correct facts in the plan (Switzerland, 0-0 draw, 4-3 PK shootout). However, it forgot to write the report. Flagged as `missing_artifact`.
-4. **Attempt 4 (Synthesis & Citation):** The agent wrote `final_report.md` via `write_workspace_file`. It correctly synthesized the facts (Switzerland, 0-0 score, Stage: Round of 16). 
-5. **The Grounding Check Failure:** The agent included a citation to `https://www.fifa.com/competition/worldcup/rounds/round-of-16/match/8759744`. Since the agent never actually fetched this URL (it only fetched the Sporting News page), the strict URL grounding check caught the fabrication and flagged it as `not_grounded`.
-6. **Budget Exhaustion:** Since it was the final attempt, the run ended with the status: `"Retry budget exhausted with an unresolved issue (not_grounded). final_report.md exists but could NOT be fully verified this run."`
+**The agent's execution timeline.** On attempt 1, the factual lookup, the agent tried to answer
+from memory and claimed the qualifying format hadn't even been decided yet. The completion check
+flagged this as `not_delegated` and forced real research. On attempt 2, planning, the agent wrote
+a plan but still didn't delegate, and got flagged as `not_delegated` again. On attempt 3, research,
+the agent finally called `delegate_tasks`. A specialist ran a search, auto fetched a Sporting News
+page, and stored the correct facts in the plan (Switzerland, 0 to 0 draw, 4 to 3 on penalties), but
+it forgot to actually write the report, so it got flagged as `missing_artifact`. On attempt 4,
+synthesis and citation, the agent wrote `final_report.md` via `write_workspace_file` and correctly
+synthesized the facts (Switzerland, 0 to 0, round of 16). But then the grounding check failed: the
+agent had cited `https://www.fifa.com/competition/worldcup/rounds/round-of-16/match/8759744`, a
+URL it never actually fetched (it had only fetched the Sporting News page), and the strict URL
+grounding check caught the fabrication and flagged it as `not_grounded`. Since that was the final
+attempt, the run ended with "Retry budget exhausted with an unresolved issue (not_grounded).
+final_report.md exists but could NOT be fully verified this run."
 
-### C. Analysis & Comparison
-- **Fact Accuracy:** **100% Correct.** The agent successfully gathered the correct facts (Switzerland, Stage: Round of 16, 0-0, 4-3 PKs) from the web search and overcame its lack of training data.
-- **Citation Reliability:** **Failed.** The agent fabricated an official FIFA match link (`fifa.com/competition/worldcup...`) to make its report look more authoritative, rather than citing the actual Sporting News page it fetched.
-- **Grounding Check Success:** **100% Correct.** The new grounding system successfully identified the fabricated URL and refused to verify the report, demonstrating that the URL-presence hard gate works exactly as designed to block hallucinated sources.
-- **Budget Distribution Issue:** The agent wasted 2 of its 3 attempts on memory-refusal and planning before delegating, leaving it with no attempts remaining to fix the citation fabrication once flagged.
-
+**What this tells us.** Fact accuracy was 100 percent correct: the agent successfully gathered the
+right facts (Switzerland, round of 16, 0 to 0, 4 to 3 on penalties) from the web search and
+overcame its own lack of training data on the event. Citation reliability failed: the agent
+fabricated an official looking FIFA match link to make its report seem more authoritative, instead
+of citing the actual Sporting News page it had really fetched. The grounding check itself worked
+perfectly: it correctly identified the fabricated URL and refused to verify the report, which is
+exactly what the URL presence hard gate is designed to do. And there's a real budget distribution
+issue: the agent burned 2 of its 3 attempts on memory refusal and planning before it ever got
+around to delegating, which left it with no attempts left to fix the citation fabrication once
+that got flagged.
