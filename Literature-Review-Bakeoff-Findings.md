@@ -60,12 +60,12 @@ opinion, "there's no good model at 9B," independently matched this project's own
 models" scoping decision made the same day from a source with no knowledge of it.
 
 > [!NOTE]
-> Verdict: left inconclusive, deliberately, per the Model Evaluation Standard, since every failure
-> mode hit had an independent, non model explanation attached (a DeepDelve bug fixed twice mid
-> session, a serving layer gap, a missing editing capability). What's positively confirmed: the
-> model's initial cold start synthesis from real evidence was the strongest of any candidate tested
-> this session. What remains unconfirmed: whether it can reliably close out a correction cycle to a
-> clean, verified report, even with all three fixes in place.
+> Verdict as of 2026-07-28: left inconclusive, deliberately, per the Model Evaluation Standard,
+> since every failure mode hit had an independent, non model explanation attached (a DeepDelve bug
+> fixed twice mid session, a serving layer gap, a missing editing capability). What was positively
+> confirmed: the model's initial cold start synthesis from real evidence was the strongest of any
+> candidate tested this session. A clean re test three weeks later finally settled this, see below,
+> not left open indefinitely.
 
 A follow up run through the new native Ollama backend surfaced a recurring `aclose()` asyncio warning,
 traced to the `ollama` Python package's own internal generator handling, a pre existing upstream
@@ -105,6 +105,26 @@ failures, a complete elimination of this bug class. Ornith's own overall verdict
 unrelated reason: the run hit its wall clock limit mid retry chain while still correcting a genuine,
 separate content quality issue, 6 honest write/review/fix rounds happened, it simply ran out of
 budget, a convergence speed question, not a new architecture bug.
+
+### The clean re test that finally settled it: disqualified (2026-08-19)
+
+Every confound raised above was fixed by this point: the chat template defect, the native backend
+tool call corruption, and the two DeepDelve architecture bugs. A genuinely clean re test used the
+fully patched tag with `enable_thinking: false`, confirmed via direct curl to be the correct clean
+setting for this model on the native endpoint even with tools present, the opposite of what a
+Qwen3 candidate tested the same week needed, a reminder to verify this per model rather than assume
+one setting transfers.
+
+Research quality was again the strongest of any candidate tested at this size, 17 sources, 22
+findings, no tool call corruption, no infinite loop. But at the delegation quota exhaustion point,
+the Planner narrated its wrap up as chat prose instead of ever calling the write tool, exhausting
+the full writer retry budget with `findings.md` never accepted at all. Same narrate instead of call
+failure class already seen across most sub 14B candidates tried, and independently corroborated for
+this specific model family by the two Reddit threads cited above as a harness agnostic trait, not
+something a serving layer or template fix reaches. This closes the long standing inconclusive
+status for good: genuinely the strongest research quality candidate tested at this size, the
+ceiling isn't research capability, it's converting research into a written artifact under real
+task completion pressure.
 
 ## Root cause of a Searcher over fetching for single fact tasks (2026-08-01)
 
