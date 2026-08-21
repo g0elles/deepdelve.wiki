@@ -3,6 +3,43 @@
 Part 1 of the [Changelog](Changelog), most recent entries first. Continues into
 [Part II](Changelog-Recent-2).
 
+## 2026-08-18 through 2026-08-19: the coordination-layer ablation study closed, plus a real Searcher/Analyzer root cause fix
+
+Closed the C.8 controlled-ablation study started 2026-08-17 (full detail in the
+[Literature Review](Literature-Review-Bakeoff-Findings-2)'s ablation section). The two remaining
+mechanisms, `rename_reject_escalation` and `tool_failure_streak_guard`, deliberately did not get
+their own ablation run: both were built in direct response to a real live incident already, so their
+load-bearing-ness already had independent evidence, and any further run was confounded anyway by a
+same-day config change (below). The study's actual goal, MAST/Illusion-of-Multi-Agent-Advantage
+style causal validation of coordination-layer complexity, was satisfied by the two mechanisms that
+were tested.
+
+The single biggest quality lever found in that same ablation data: the Searcher/Analyzer instance of
+the "zero trailing text" mechanism this project already tracked for writer roles (a dispatch calls a
+tool then ends its turn with no narration at all) turned out to be the original, longest-standing
+case of the pattern, and had only ever been detected downstream, never actually recovered. Auditing
+one ablation run's own workspace found real, freshly fetched sources landing with a completely empty
+finding summary at rates from 60 to 100 percent on several tasks, not a rare edge case, a major,
+previously invisible tax on real research capacity, since the downstream exclusion made it look like
+"no sources found" rather than "sources found, never synthesized." Fixed by granting one extra turn
+with a synthesis nudge whenever a research-tier dispatch called a tool but produced zero text, gated
+to Searcher/Analyzer roles specifically since writer roles already have their own mechanism.
+
+A separate fork analysis mining the same 6 ablation workspaces for problems beyond the two already-
+fixed bugs found every visa or regulatory topic task hitting the per-task delegation cap and burning
+turns on rejected retries instead of ever completing real analysis. The cap had been deliberately
+tightened from 4 to 3 on 2026-07-26 for the opposite reason, a trivial single-fact query over-
+delegating 6+ Analyzers, so bumping it back to 4 was a real trade-off, not a free fix, and confounds
+every already-recorded ablation result run at the old cap. A dedicated regression check confirmed
+the bump didn't reopen the original over-delegation problem it was tightened for.
+
+Separately, the citation-misattribution grounding fix from a few days earlier got its last residual
+gap closed: the same specific-figure checker now also flags mixed-case named-entity tokens (like a
+misattributed portal name) verbatim-absent from their cited source, not just numeric figures,
+closing the exact gap the original incident's own "MiConsulado" reference exposed. Named-requirement
+phrases stay out of scope by design, a phrase can be paraphrased without changing its truth, so a
+verbatim check there would over-fire.
+
 ## 2026-08-19 through 2026-08-20: `ministral-3:8b` investigated to a BLOCKED verdict, three real engine bugs found and fixed along the way
 
 Full verdict and evidence trail live in [Model Bake off](Model-Bakeoff). This entry covers the three
