@@ -13,6 +13,7 @@
 
 **Model Research**
 * [Model Bake off](Model-Bakeoff)
+* [Fine-tuning](Fine-tuning)
 * [Literature Review](Literature-Review)
   * [Verified Papers](Literature-Review-Verified-Papers)
   * [Leads & Corrections](Literature-Review-Leads-And-Corrections)

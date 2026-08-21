@@ -21,6 +21,8 @@ Everything about which model DeepDelve runs on, and why.
 
 * **[Model Bake off](Model-Bakeoff)**: the full local model bake off history and verdicts, one
   entry per candidate tried. This used to be `MODELS.md`.
+* **[Fine-tuning](Fine-tuning)**: the GRPO fine-tuning history, from the first feasibility smoke
+  test through each trained round's own live verdict.
 * **[Literature Review](Literature-Review)**: the SOTA literature review behind DeepDelve's
   architecture decisions, split into six parts by topic (Verified Papers, Leads & Corrections,
   Architecture Synthesis, Hardware & Serving, and a two part Bake off Findings). This used to be
