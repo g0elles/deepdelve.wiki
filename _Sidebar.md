@@ -7,6 +7,8 @@
   * [Investigation Log I](Changelog-Investigation-Log)
   * [Investigation Log II](Changelog-Investigation-Log-2)
 * [Completed](Completed)
+  * [Part I](Completed-I)
+  * [Part II](Completed-II)
 
 **Model Research**
 * [Model Bake off](Model-Bakeoff)
