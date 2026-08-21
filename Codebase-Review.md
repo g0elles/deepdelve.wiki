@@ -49,24 +49,30 @@ def _find_last_planner_text(events: list) -> str:
 
 ## Other flaws found
 
-**Specialist separation is purely prompt based.** `WebSearcher`/`AcademicSearcher` and
-`DocumentAnalyzer`/`DataAnalyzer` share identical tool lists in `app.py`, nothing but the prompt
-enforces the split, so a misrouted task or model drift has no system level guardrail to catch it.
-Fix: give each specialist its own distinct tools (an academic API tool, structured extraction
-tools).
+### Specialist separation is purely prompt based
 
-**Thread safety violations in `tui.py`.** Session state (`_session_events`, `_current_call_by_source`,
-etc.) is module level globals, fine for single user CLI but a real bug in web mode, where multiple
-users would share and corrupt the same lists. Fix: move into `App` instance attributes or task
-isolated contextvars.
+`WebSearcher`/`AcademicSearcher` and `DocumentAnalyzer`/`DataAnalyzer` share identical tool lists in
+`app.py`, nothing but the prompt enforces the split, so a misrouted task or model drift has no
+system level guardrail to catch it. Fix: give each specialist its own distinct tools (an academic
+API tool, structured extraction tools).
 
-**`RunState.add_finding()` is dead code.** Defined but never called anywhere, so the structured
-findings cache stays empty and the "reuse extracted facts across queries" goal is only half
-implemented. Fix: have `delegate_tasks` actually log each finding.
+### Thread safety violations in `tui.py`
 
-**A stopword bug in `_extract_salient_terms`.** A multi word proper noun starting with a stopword
-("The Python Programming Language") gets discarded entirely instead of just stripping the leading
-stopword, causing false negatives in grounding checks. Fix:
+Session state (`_session_events`, `_current_call_by_source`, etc.) is module level globals, fine for
+single user CLI but a real bug in web mode, where multiple users would share and corrupt the same
+lists. Fix: move into `App` instance attributes or task isolated contextvars.
+
+### `RunState.add_finding()` is dead code
+
+Defined but never called anywhere, so the structured findings cache stays empty and the "reuse
+extracted facts across queries" goal is only half implemented. Fix: have `delegate_tasks` actually
+log each finding.
+
+### A stopword bug in `_extract_salient_terms`
+
+A multi word proper noun starting with a stopword ("The Python Programming Language") gets discarded
+entirely instead of just stripping the leading stopword, causing false negatives in grounding
+checks. Fix:
 
 ```python
 words = phrase.split()
@@ -76,9 +82,11 @@ if words:
     terms.add(" ".join(words))
 ```
 
-**DuckDuckGo client thread safety.** A shared, lazily initialized `DDGS()` singleton gets called
-concurrently from `asyncio.gather`, and the library isn't documented as thread safe for that. Fix:
-instantiate `DDGS()` fresh inside each search call instead of reusing a global instance.
+### DuckDuckGo client thread safety
+
+A shared, lazily initialized `DDGS()` singleton gets called concurrently from `asyncio.gather`, and
+the library isn't documented as thread safe for that. Fix: instantiate `DDGS()` fresh inside each
+search call instead of reusing a global instance.
 
 ## A live CLI test case
 
