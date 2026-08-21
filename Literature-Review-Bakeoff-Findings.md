@@ -59,12 +59,13 @@ multiple unrelated users and harnesses for both the 9B and 35B variants, and one
 opinion, "there's no good model at 9B," independently matched this project's own "no more small
 models" scoping decision made the same day from a source with no knowledge of it.
 
-**Verdict: left inconclusive, deliberately**, per the Model Evaluation Standard, since every failure
-mode hit had an independent, non model explanation attached (a DeepDelve bug fixed twice mid session,
-a serving layer gap, a missing editing capability). What's positively confirmed: the model's initial
-cold start synthesis from real evidence was the strongest of any candidate tested this session. What
-remains unconfirmed: whether it can reliably close out a correction cycle to a clean, verified
-report, even with all three fixes in place.
+> [!NOTE]
+> Verdict: left inconclusive, deliberately, per the Model Evaluation Standard, since every failure
+> mode hit had an independent, non model explanation attached (a DeepDelve bug fixed twice mid
+> session, a serving layer gap, a missing editing capability). What's positively confirmed: the
+> model's initial cold start synthesis from real evidence was the strongest of any candidate tested
+> this session. What remains unconfirmed: whether it can reliably close out a correction cycle to a
+> clean, verified report, even with all three fixes in place.
 
 A follow up run through the new native Ollama backend surfaced a recurring `aclose()` asyncio warning,
 traced to the `ollama` Python package's own internal generator handling, a pre existing upstream
@@ -148,7 +149,9 @@ rounds was scoped and implemented, mirroring `open_deep_research`'s own preceden
 Continuing the earlier survey's primary source reading methodology, prompted by the day's own work
 after cloning `open_deep_research` to source the replan cap precedent above.
 
-**`langchain-ai/open_deep_research`** uses a LangGraph supervisor/researcher graph, not DeepDelve's
+### `langchain-ai/open_deep_research`
+
+Uses a LangGraph supervisor/researcher graph, not DeepDelve's
 typed hierarchy, with hard enforced iteration caps confirmed by reading the actual enforcement code,
 the direct precedent for this session's fix. A genuinely new, not yet applied finding: its own
 "Scaling Rules" directly address DeepDelve's still open task naming/facet collapse problem (a
@@ -162,7 +165,9 @@ citation. This project has no citation exists verification and a bare self repor
 signal with no structural check behind it, exactly the class of defect DeepDelve's grounding pipeline
 exists to catch, and would have caught here.
 
-**`langchain-ai/local-deep-researcher`** is the most directly comparable project by design goal
+### `langchain-ai/local-deep-researcher`
+
+Is the most directly comparable project by design goal
 (local model first), but not multi agent at all, one linear loop that never attempts multi facet
 decomposition, a structurally different way of avoiding the facet collapse bug class: it never tries
 to decompose in the first place. Its most consequential divergence: it defaults to raw JSON mode
@@ -170,7 +175,9 @@ over native tool calling, the opposite bet from DeepDelve's own tool calling req
 evidence the team building the most local model focused reference implementation in this space
 didn't trust native tool calling enough to default to it. No citation to claim verification exists.
 
-**`dzhng/deep-research`**, re confirmed under its real repo name: its control flow is entirely
+### `dzhng/deep-research`
+
+Re confirmed under its real repo name: its control flow is entirely
 host code driven recursion, not model driven, the model only ever fills fixed schema slots at fixed
 call sites and is never asked "should I search more?" This sidesteps the whole over fetching/over
 replanning problem class by construction, since a model with no iteration control authority has
@@ -178,7 +185,9 @@ nothing to over exercise, a genuinely different fix family from either a hard ca
 prompt, worth naming as a third option, though adopting it would mean giving up the Planner's
 ability to genuinely adapt its plan.
 
-**`assafelovic/gpt-researcher`** is by far the largest, most production hardened codebase surveyed
+### `assafelovic/gpt-researcher`
+
+Is by far the largest, most production hardened codebase surveyed
 (~9,900 lines), with a real swappable retriever abstraction across 19 provider modules, genuinely
 more mature than DeepDelve's own hardcoded single search backend. Its `SourceCurator` ranks and
 filters sources by credibility before they reach the writer, a real idea (separating "is this source
@@ -190,7 +199,9 @@ gap is a real production issue, not hypothetical. Its defensive multi strategy J
 cascading through several fallback parsers before giving up, is a battle tested hardening pattern
 worth remembering for any future DeepDelve code path that has to parse free text by hand.
 
-**`stanford-oval/storm`** (NAACL 2024) is the one project in the whole survey that isn't a variant of
+### `stanford-oval/storm` (NAACL 2024)
+
+Is the one project in the whole survey that isn't a variant of
 "decompose into search queries, iterate, synthesize." Its real contribution is persona diversity
 driven facet discovery: it pulls real Wikipedia table of contents structure as grounding for
 generating several distinct "editor" personas, then runs a simulated multi turn dialogue per persona,
@@ -202,7 +213,9 @@ architectural change than a prompt fix, but the most novel, best grounded idea i
 that specific open problem. It has no verification layer of DeepDelve's kind at all, its quality
 mechanism is entirely upstream (facet coverage via personas), not downstream citation checking.
 
-**Updated synthesis.** Nine projects now read directly across two sessions. The earlier survey's
+### Updated synthesis
+
+Nine projects now read directly across two sessions. The earlier survey's
 qualifications (different projects solve different problems, sophistication isn't the same as
 validation, no survey is exhaustive) hold and are reinforced, not weakened: GPT Researcher is a
 materially larger, more mature codebase than anything in the earlier set and still has no
