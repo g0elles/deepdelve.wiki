@@ -20,6 +20,8 @@ ARCHITECTURE, METHODOLOGY, ROADMAP) focused on what's currently true and current
   `feedback/deep_research_landscape.md`.
 - **[Codebase Review](Codebase-Review)** — a strict architecture/code critique of DeepDelve. Was
   `feedback/project_review.md`.
+- **[References](References)** — full bibliography backing DeepDelve's architecture decisions.
+  Was README.md's "References" section.
 
 For everything else — setup, architecture, current status, what's still open — see the main repo:
 [README](https://github.com/g0elles/deepdelve#readme),
