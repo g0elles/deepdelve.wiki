@@ -8,15 +8,15 @@ MAST's 14 mode failure taxonomy maps closely onto DeepDelve's own bug catalog, c
 
 ## A fourth, DeepDelve internal mechanism confirmed 2026-07-21
 
-: `sub_agent_timeout_minutes` can cut a dispatch off after a real URL is fetched but before the summary is written, leaving a findings entry with a real URL and zero content. A later retry sometimes produces real content but without re fetching, landing in a non citable fallback bucket instead, splitting real content and its real URL across two un-mergeable entries. Ground truthed against 107 run files on disk, not a one off. Fixed by ring fencing the timeout for a task showing real fetch activity, and excluding cutoff only summaries from the citable list.
+`sub_agent_timeout_minutes` can cut a dispatch off after a real URL is fetched but before the summary is written, leaving a findings entry with a real URL and zero content. A later retry sometimes produces real content but without re fetching, landing in a non citable fallback bucket instead, splitting real content and its real URL across two un-mergeable entries. Ground truthed against 107 run files on disk, not a one off. Fixed by ring fencing the timeout for a task showing real fetch activity, and excluding cutoff only summaries from the citable list.
 
 ## A comparative survey against 5 other deep research agent projects
 
-found DeepDelve's grounding pipeline more elaborate than any of them for post hoc citation verification specifically, not "most sophisticated deep research agent, period." See the [Literature Review](Literature-Review-Architecture-Synthesis).
+Found DeepDelve's grounding pipeline more elaborate than any of them for post hoc citation verification specifically, not "most sophisticated deep research agent, period." See the [Literature Review](Literature-Review-Architecture-Synthesis).
 
 ## A full grounding compliance audit
 
-on 2026-07-18 re verified all 12 README claimed guarantees against the actual code. All 12 genuinely implemented and reachable, no dead code, no always false gate. The README didn't overclaim.
+Done on 2026-07-18, re verifying all 12 README claimed guarantees against the actual code. All 12 genuinely implemented and reachable, no dead code, no always false gate. The README didn't overclaim.
 
 ## The grounding check verifies provenance, not topical relevance
 
@@ -24,7 +24,7 @@ A GOA (Grasshopper Optimization Algorithm) query got a citation about the Indian
 
 ## JS gated pages return bot challenge stubs
 
-, since the fetcher doesn't execute JavaScript. Fixed for most cases (Springer, MDPI) via a headless/headed browser fallback. ScienceDirect resists both, a genuine Cloudflare Turnstile CDP fingerprint, deliberately not pursued further.
+The fetcher doesn't execute JavaScript, so a JS-gated page just returns its challenge shell. Fixed for most cases (Springer, MDPI) via a headless/headed browser fallback. ScienceDirect resists both, a genuine Cloudflare Turnstile CDP fingerprint, deliberately not pursued further.
 
 ## A citation being in a report's Sources list doesn't mean it was fetched
 
@@ -32,7 +32,7 @@ Across several runs, more than half of named sources were never actually fetched
 
 ## Hard exclusion rules repeatedly failed to hold
 
-, an excluded sector showed up in the final report anyway via a sibling task's tangential findings. Fixed via `check_excluded_topic`.
+An excluded sector showed up in the final report anyway via a sibling task's tangential findings. Fixed via `check_excluded_topic`.
 
 ## Non URL "citations" evaded the grounding check entirely
 
@@ -48,20 +48,20 @@ The Colombia cultural context section vanished entirely from a report despite re
 
 ## gpt-oss hallucinates entire tool names, not just filenames
 
-, invented function names fired 3 times in one run. Investigated further, no code fix needed, a generic tool result error nudge already covers the recovery.
+Invented function names fired 3 times in one run. Investigated further, no code fix needed, a generic tool result error nudge already covers the recovery.
 
 ## gpt-oss endgame collapse reproduced again
 
-, and observed inside Builder too once the Builder architecture shipped: the same narrate instead of write failure, just one level down, once Builder's own write quota ran out. The quarantine restore fallback worked as designed both times.
+Also observed inside Builder once the Builder architecture shipped, the same narrate instead of write failure, just one level down, once Builder's own write quota ran out. The quarantine restore fallback worked as designed both times.
 
 ## Line scoped claim grounding, shipped 2026-07-12
 
-: claim checks now compare each line's citation against its own source instead of the whole report's terms against every source, closing a mask where generic shared terms hid per claim fabrication.
+Claim checks now compare each line's citation against its own source instead of the whole report's terms against every source, closing a mask where generic shared terms hid per claim fabrication.
 
 ## A structural eval scorer, shipped 2026-07-12
 
-: a new `eval_type: structural` scores rubric tier 1 deterministically from the real run state, not narration.
+A new `eval_type: structural` scores rubric tier 1 deterministically from the real run state, not narration.
 
 ## Four concrete findings from one killed live run, 2026-07-13
 
-: `_strip_trailing_punct` didn't strip a trailing asterisk, false flagging real citations as hallucinated (Builder's own `**[Title](URL)**` format), burning half a run's retry budget on a checker bug, not a model failure. Sub agent "tool not found" errors had zero recovery path, since they come back as in band text, not exceptions, fixed via a new `tool_result_error_nudge`. `web_search` had no outer wall clock timeout, confirmed via a real 9 minute hang to an unrelated IP, fixed with a real daemon thread and join timeout. And sub agent status widgets had no staleness indication, showing "executing..." forever with no timer, fixed with an animated widget mirroring the existing pattern. A fifth, related fix the same day: Builder's write quota, shared with the Planner, could starve a later corrective dispatch, fixed with a dedicated headroom topup before every write/review/fix cycle.
+`_strip_trailing_punct` didn't strip a trailing asterisk, false flagging real citations as hallucinated (Builder's own `**[Title](URL)**` format), burning half a run's retry budget on a checker bug, not a model failure. Sub agent "tool not found" errors had zero recovery path, since they come back as in band text, not exceptions, fixed via a new `tool_result_error_nudge`. `web_search` had no outer wall clock timeout, confirmed via a real 9 minute hang to an unrelated IP, fixed with a real daemon thread and join timeout. And sub agent status widgets had no staleness indication, showing "executing..." forever with no timer, fixed with an animated widget mirroring the existing pattern. A fifth, related fix the same day: Builder's write quota, shared with the Planner, could starve a later corrective dispatch, fixed with a dedicated headroom topup before every write/review/fix cycle.
