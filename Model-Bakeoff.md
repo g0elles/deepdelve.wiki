@@ -1,12 +1,17 @@
 # Model Bake off
 
-The full local model bake off history and verdicts, moved from `MODELS.md`. 21 candidates tried
+The full local model bake off history and verdicts, moved from `MODELS.md`. 27+ candidates tried
 against DeepDelve's real multi agent roles, evaluated on two live benchmarks. `gpt-oss:20b` is
 still the only one with a full pass on both. Passing an isolated tool call smoke test is never
 sufficient, every candidate here was run through the actual pipeline. Full evidence trail lives in
 the [Changelog](Changelog); this page is just the verdict summary. Verdicts follow the project's
 own Model Evaluation Standard in `ROADMAP.md`: a discard needs more than one run, and serving layer
 bugs get named explicitly rather than blamed on the model.
+
+**As of 2026-08-29**: the "lighter gpt-oss:20b replacement" search (both the original ranked
+research-report candidate list and a follow-up fresh literature search) is fully exhausted — every
+named candidate found is now DISQUALIFIED or BLOCKED. No successor has been found; `gpt-oss:20b`
+remains the only pass.
 
 ## Passed
 
@@ -22,14 +27,19 @@ of thought stays cleanly isolated by Ollama, so it doesn't pollute output.
 | :--- | :--- | :--- |
 | `qwen3.6` (35b a3b) | ~23GB | Researches well, reconstructs cited URLs from filenames at synthesis. † |
 | `mistral-nemo:12b` | ~7-8GB | Genuine research happens, but joins the `thin_coverage` non convergence family on both Ollama and vLLM. |
-| Gemma 4 12B (`SetneufPT`) | ~7.2GB | Reasoning loop near the end, repeated delegation rejections. |
+| `nemotron-3-nano:4b` | ~3GB | Mixed root cause across 2 rounds (6 runs): a real behavioral gap (calls `web_search` but never `fetch_url_to_workspace`, 0 real sources), one concurrency/infra ambiguity, one confirmed Ollama XML tool-call parser crash (serving bug, not model quality). Retested clean under the full 2026-08-27 pipeline fixes, unchanged: 0.0/0.0/0.0. |
+| Gemma 4 12B (`SetneufPT`) | ~7.2GB | Reasoning loop near the end, repeated delegation rejections. Retested with the attempt-budget fix (3→10): the qualitative retry-loop bug is genuinely gone, but this surfaced a root-caused, non-fixable hardware compute ceiling — 32.2 tok/s on this RX 9060 XT vs. 62.7 (`gpt-oss:20b`)/86.2 (`nemotron-3-nano`), confirmed against a third-party RX 7900 XTX benchmark reporting 35-45 tok/s for the same model. Genuine speed ceiling, not a bug. |
+| `gemma4:e4b` (elastic 4.5B-effective) | ~7.5GB | The best showing of any small candidate tried: 2 of 3 runs produced genuine, non-salvage `final_report.md` with real citations, not fabrication — limiting factor is coverage breadth (asked for 4-6 niches, delivered 1) and grounding completeness, not total failure. Run 3 reverted to the common narration-collapse pattern (never called `write_workspace_file`). |
+| `Hermes-4-14B` (NousResearch, Qwen3-14B base) | ~9GB | Tool-calling itself works cleanly through Ollama (unofficial but functional). Live-tested (not projected from throughput): 0/3 genuine, `planner_delegate_rounds: 0` in every run — the Planner never once called `delegate_tasks`, despite repeated nudges. Worse than `gemma4:e4b`. |
+| `Llama-xLAM-2-8b-fc-r` | ~8.5GB | Unblocked via a new generic Ollama↔OpenAI tool-call translation proxy (`finetune/tool_call_proxy.py`, xLAM format parser, 10/10 smoke-test pass) built specifically to rule out the format confound. Proxy held up cleanly (80 requests, 0 errors) — but the model itself still failed: empty-argument tool calls (`{}` on required fields), never broadened past one delegated task despite repeated nudges, and its one task's sources were flagged fabricated. Same outcome shape as the MiniCPM proxy: the connector worked, the model didn't. |
+| `IBM Granite 4.1 8B` (`granite4.1:8b`) | ~5.3GB | First-party Ollama library model built for agentic/tool-calling use, and it showed. Best single-run score of any small candidate this bake-off (0.700): 29 correctly-decomposed tasks, correctly rejected delegating excluded-topic work, a genuine mixed verification ledger (not wholesale fabrication). But never called `write_workspace_file` for a real final artifact — 2 retest runs confirmed this recurs (0.0/0.0), one of which hit the wall-clock limit before even reaching a salvage draft. 3 runs total: 0.700/0.000/0.000. |
 | Gemma 4 12B (`yuxinlu1` fine tune) | ~7.4GB | Repeats `write_todos` with byte identical args even after an explicit stop error, the most severe repetition loop found. |
 | Bonsai 8B (1 bit) | ~1.2GB | Research fine, but skips `write_workspace_file` entirely in writer roles. |
 | `qwen3:4b` | ~2.5GB | Repeats a canned "scope is complete" response instead of acting on nudges. † |
 | `qwen3:8b` | ~8.8GB | Same `thin_coverage` non convergence, confirmed on both Ollama and vLLM with nothink verified clean. |
 | `llama3.2:3b` | ~2-6GB | Array arguments come back as JSON encoded strings on Ollama, `llama.cpp`, and vLLM alike, confirmed model side, not serving layer (`ollama/ollama#6155` is not the cause). |
 | `qwen2.5:3b-instruct` | ~2-6GB | Writer role never calls the write tool on Ollama; malformed tool JSON on vLLM. Two different failure modes, same verdict. |
-| `InternScience/Agents-A1-4B` | ~5.2GB | Fabricates real sounding, never fetched Wikipedia citations; PeerReviewer approves them anyway. † |
+| `InternScience/Agents-A1-4B` | ~5.2GB | Fabricates real sounding, never fetched Wikipedia citations; PeerReviewer approves them anyway. † Retested twice more (speed ruled out, 65.6 tok/s): stays DISQUALIFIED (0/3, then 0.2/0.2/0.0) but is the most promising candidate found across the whole bake-off — failures are concentrated (persistent task-level fabrication surviving `force_whole_rebuild`, a `think_tool` spam loop) rather than total capability collapse, and one retest run directly confirmed the `QuotaAbortException` fix converts a total-loss abort into a real, reviewable salvage. |
 | `qwen3:4b` + GRPO fine tune | ~4.3GB | The targeted `thin_coverage` bug is gone, but citation fabrication persists untouched. |
 | `qwen3-4b-combined-v2-lora` (7 dim GRPO) | ~4.3GB | Held out eval improved 0.615→0.781, real generalization, but citation fabrication and writer convergence still broken at 4B even with reasoning cleanly isolated (retested twice, clean the second time). |
 | `Ministral-8B-Instruct-2410` | ~4.9GB | Passes a trivial single arg tool call, fails 3/3 on the real array of tasks schema, narrating JSON as markdown text. |
@@ -88,13 +98,28 @@ capability was cleanly tested.
   elsewhere or adds unproven risk. Closed out pending an upstream Ollama fix or a deliberate future
   AWQ self-quantization effort, not something to retry blindly.
 
+* **`watt-tool-8B`**: BLOCKED, a different failure mode from every candidate above — no
+  tool-calling template at all. Tried two independently-maintained GGUF conversions
+  (`Nekuromento` and `mradermacher`); both show only `completion` in `ollama show`'s Capabilities
+  list, and a raw `/v1/chat/completions` call with a `tools` payload returns a hard Ollama error
+  ("...does not support tools"). Confirmed via the actual model card, not just the live
+  rejection: the model is trained to emit a custom Python-call bracket notation
+  (`[func_name(params=...)]`), not the standard `tool_calls` JSON schema — the same bespoke-format
+  failure class as `Llama-xLAM-2-8b-fc-r`, but unlike that one, no proxy was built (would need a
+  bracket-notation parser, not a JSON-array one). Both tags removed, no benchmark run attempted.
+
 ## Not attempted
 
 `devstral:24b`, GLM 4.7 Flash, and `Ornith-1.0-35B` were all discarded on hardware grounds before
 any pull, their real footprint (or the smallest available quant) exceeds this card's 17.1GB VRAM
-budget. A shortlist of narrow function calling finetunes (`xLAM-2-8b-fc-r`, `watt-tool-8B`,
-`ToolACE-8B`) stays deprioritized, since narrow finetunes overfit to schema correctness at the cost
-of general instruction following. *AgentFloor: How Far Up the Tool Use Ladder Can Small Open Weight
+budget. `ToolACE-8B` (named by a fresh candidate search, 2026-08-28) and `Hammer2.1-7B` (real
+weights exist, no confirmed Ollama-compatible GGUF conversion found) stay deprioritized, narrow
+function-calling finetunes overfit to schema correctness at the cost of general instruction
+following, and neither is independently actionable yet. **`EGPO-4B`** (strong reported multi-turn
+numbers from arXiv:2508.05118) was ruled out outright, 2026-08-28: the paper has no code/model
+release statement anywhere in its full text, and its only linked repo (a different prior-work
+project) explicitly says the weights are still pending internal review — no downloadable
+checkpoint exists at all. *AgentFloor: How Far Up the Tool Use Ladder Can Small Open Weight
 Models Go?* (arXiv:2605.00334) has since been read in full, see the
 [Literature Review](Literature-Review-Bakeoff-Findings-2)'s AgentFloor section for what it found.
 
