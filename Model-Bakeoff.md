@@ -8,15 +8,15 @@ the [Changelog](Changelog); this page is just the verdict summary. Verdicts foll
 own Model Evaluation Standard in `ROADMAP.md`: a discard needs more than one run, and serving layer
 bugs get named explicitly rather than blamed on the model.
 
-**As of 2026-08-29**: the original ranked research-report candidate list and a first fresh
-literature search are both fully exhausted — every named candidate from those is now DISQUALIFIED
-or BLOCKED, including a same-day Hermes-4-14B template fix that genuinely worked in isolation but
-still failed the real benchmark for a third, different reason. A SECOND fresh search (explicitly
-excluding everything already tried) surfaced `Qwen3.5:9b`, which cleared every raw API-level check
-cleanly (including a live re-test, not assumed-fixed, of the Qwen3-family think-mode bug that
-disqualified earlier candidates) — a real benchmark run is in progress, not yet concluded.
-`LFM2.5-8B-A1B` from the same search round was disqualified at the raw-check stage (see below). No
-successor to `gpt-oss:20b` has PASSED yet; `gpt-oss:20b` remains the only clean pass so far.
+**As of 2026-08-29**: the original ranked research-report candidate list AND two rounds of fresh
+literature search are now all fully exhausted — every named candidate found is DISQUALIFIED or
+BLOCKED, including a same-day Hermes-4-14B template fix that genuinely worked in isolation but
+still failed the real benchmark for a third, different reason, and `Qwen3.5:9b` (the strongest
+newcomer — cleared every raw API-level check cleanly, including a live re-test of the Qwen3-family
+think-mode bug, and showed the healthiest real-benchmark behavior of any small candidate this
+whole bake-off: no fabrication, no malformed calls, no leaked reasoning across 4 runs — but still
+0/4, hitting the same write-tool/time-budget ceiling every other small model has). No successor to
+`gpt-oss:20b` has been found; `gpt-oss:20b` remains the only clean pass.
 
 ## Passed
 
@@ -39,6 +39,7 @@ of thought stays cleanly isolated by Ollama, so it doesn't pollute output.
 | `Llama-xLAM-2-8b-fc-r` | ~8.5GB | Unblocked via a new generic Ollama↔OpenAI tool-call translation proxy (`finetune/tool_call_proxy.py`, xLAM format parser, 10/10 smoke-test pass) built specifically to rule out the format confound. Proxy held up cleanly (80 requests, 0 errors) — but the model itself still failed: empty-argument tool calls (`{}` on required fields), never broadened past one delegated task despite repeated nudges, and its one task's sources were flagged fabricated. Same outcome shape as the MiniCPM proxy: the connector worked, the model didn't. |
 | `IBM Granite 4.1 8B` (`granite4.1:8b`) | ~5.3GB | First-party Ollama library model built for agentic/tool-calling use, and it showed. Best single-run score of any small candidate this bake-off (0.700): 29 correctly-decomposed tasks, correctly rejected delegating excluded-topic work, a genuine mixed verification ledger (not wholesale fabrication). But never called `write_workspace_file` for a real final artifact — 2 retest runs confirmed this recurs (0.0/0.0), one of which hit the wall-clock limit before even reaching a salvage draft. 3 runs total: 0.700/0.000/0.000. |
 | `LFM2.5-8B-A1B` (Liquid AI) | ~4.8GB | DISQUALIFIED at the raw API-check stage, no benchmark run needed. Two doc-confirmed blockers (per Liquid AI's own model card, not just live testing): (1) natively writes Pythonic function calls (`<tool_call_start>[func(arg=val)]<tool_call_end>`), not JSON — Ollama's `tools` tag does an incomplete conversion, extracting the function name fine but serializing arguments as a Python-repr string, not valid JSON (same failure SHAPE as `llama3.2:3b`); the card's own documented workaround (ask for JSON via the system prompt) would need a per-model prompt hack, same class of accommodation `xLAM`/`watt-tool-8B` needed. (2) it's a reasoning model with no documented suppression mechanism — `think:false` does nothing, raw `<think>` leaks into `content`. |
+| `Qwen3.5:9b` | ~8.5GB | The healthiest small-model behavior in this whole bake-off, still 0/4. Official Ollama build (architecture tag `qwen35`, distinct from the already-disqualified `qwen3`/`qwen3.6` lineage), 47 tok/s. Explicitly re-tested (not assumed fixed) the Qwen3-family think-mode-passthrough bug that hurt earlier candidates: native `think:false` cleanly suppressed reasoning with zero leaked `<think>` tags. 4 runs: 0.200/0.000/0.000/0.000 (mean 0.050) — one run (0.000) was confounded by real search-provider throttling (26/45 `web_search` failures, flagged by the engine itself as environmental), replaced with a clean 4th run (0/25 failures) that still scored 0.000. Across all 4 runs: no fabrication wholesale, no malformed tool-call arguments, no leaked reasoning — genuinely clean mechanics. Failure modes were all the well-known ones: run 1 salvaged after a `think_tool` loop-abort (never called `write_workspace_file`), run 2 ran out of the 18-minute budget mid-retry, run 4 (clean env) hit real `task_verification_flagged` fabrication on 2 of its tasks. |
 | Gemma 4 12B (`yuxinlu1` fine tune) | ~7.4GB | Repeats `write_todos` with byte identical args even after an explicit stop error, the most severe repetition loop found. |
 | Bonsai 8B (1 bit) | ~1.2GB | Research fine, but skips `write_workspace_file` entirely in writer roles. |
 | `qwen3:4b` | ~2.5GB | Repeats a canned "scope is complete" response instead of acting on nudges. † |
