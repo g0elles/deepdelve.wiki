@@ -1,7 +1,54 @@
-# Changelog: Recent, Part I (2026-07-28 through 2026-08-20)
+# Changelog: Recent, Part I (2026-07-28 through 2026-08-30)
 
 Part 1 of the [Changelog](Changelog), most recent entries first. Continues into
 [Part II](Changelog-Recent-2).
+
+## 2026-08-29 through 2026-08-30: three completion-check fixes, a new facet-completeness check, and the editorializing whack-a-mole root-cause fix
+
+Live testing the synthesis-attribution fix (below) turned up two more real bugs the same day: a
+Japan sub-agent that hit its context budget before reading any of five real fetched sources, then
+narrated a false "unable to retrieve" summary that evaded every null-finding check because the
+existing regex only matched wall-clock-timeout wording, not the context-budget-cutoff banner; and
+`check_propagated_ungrounded_content` correctly detecting a citation-misattribution problem with no
+actual fix path at all, just a Planner nag, so a real run exhausted its retry budget and fell back
+to a stale, off-topic salvage report. Both fixed same day: a length-gate-free context-budget-cutoff
+signal for the first, and adding `propagated_ungrounded` to the Builder-fixable problem set for the
+second, live-verified against the real incident's saved data each time. A new
+`check_missing_query_facet` structural check also shipped, catching the Planner researching only
+one side of an explicit multi-facet query ("compare X and Y" ending up with only X) — the project's
+gpt-oss:20b baseline's own known gap.
+
+Fixing propagated_ungrounded's dispatch path exposed the deeper pattern underneath: a live run
+still didn't converge, whack-a-moling across six different grounding problems in sequence as each
+got fixed in turn (`propagated_ungrounded`, `non_url_citation`, `uncited_claims`,
+`claim_unsupported`, `topical_mismatch`) over 14 attempts. Diffing four rejected drafts against the
+final report found one shared root cause behind all of them: the model attaching its own editorial
+inference to a real citation as if the source had said it — e.g. calling a source's own described
+tariff structure "atypical" when the source presents it as its normal, automatic behavior. A full
+personal read (all 16 pages) of RAGTruth (arXiv:2401.00396) confirmed this is a named, documented
+phenomenon ("Subtle Introduction of Baseless Information") with no cheap deterministic detector in
+the literature — the paper's own best method needed a fine-tuned classifier.
+
+Two real classifier models were tried as a fifth grounding layer, both calibrated against the same
+real incident's actual saved rejected drafts, not synthetic examples. LettuceDetect (a ModernBERT
+RAG-QA span detector) was tried first and decisively discarded on both its base and large
+checkpoints: 0/1 true positive, up to 5/5 false positives on clean, honest report content. MiniCheck
+(Tang et al., purpose-built for claim-vs-document support classification rather than span
+detection) correctly caught the real target but initially false-positived on the model's own
+honest hedge language ("unit inferred", "no subsequent source confirms") — fixed with a narrow
+hedge-marker exception, the same style as this project's existing null-finding-detection
+vocabulary. A hand-rolled reimplementation of MiniCheck's own scoring recipe was tried before the
+official package and produced garbage (a truncation bug silently dropped the claim text entirely)
+— the official `minicheck` package, correctly configured, is what actually shipped. A second real
+bug surfaced live during calibration itself: an evidence-window cap of 20,000 characters was
+silently truncating away content MiniCheck's own chunk-and-aggregate algorithm needed to confirm a
+claim, flipping a genuinely well-supported sentence to a false positive — fixed by raising the cap
+to 50,000 characters, matching this project's own existing `context_budget_chars` convention. Final
+result through the real pipeline function: 6 for 6 correct on the one verified incident. Landed
+opt-in, default off (`editorial_detection_check: false`) — calibrated against exactly one real
+incident, explicitly not broad validation; a supplementary search across 11 more real run
+directories found no further genuinely-verifiable samples, confirming the failure mode is rare and
+occasion-specific rather than something a larger phrase-matched dataset could easily be built from.
 
 ## 2026-08-18 through 2026-08-19: the coordination-layer ablation study closed, plus a real Searcher/Analyzer root cause fix
 
