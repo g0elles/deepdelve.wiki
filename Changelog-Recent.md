@@ -1,7 +1,60 @@
-# Changelog: Recent, Part I (2026-07-28 through 2026-08-30)
+# Changelog: Recent, Part I (2026-07-28 through 2026-09-07)
 
 Part 1 of the [Changelog](Changelog), most recent entries first. Continues into
 [Part II](Changelog-Recent-2).
+
+## 2026-09-07: a fifth `check_missing_specific_item_per_facet` bug, two file splits, and three system diagrams
+
+Closed out a genuinely different-topic calibration run for the two items left open since
+2026-08-30 (all prior calibration for both checks below had come from the same Germany/Japan
+renewable-energy query). A live Canada/South Korea AI-safety-regulation run against the
+production model found a real fifth bug in `check_missing_specific_item_per_facet`: a report
+nesting each named law under its own dedicated `###` subsection heading beneath a facet's `##`
+heading (`## 2. Canada` → `### 2.1 Safe Social Media Act`) wrongly flagged Canada as missing a
+named law even though two real ones were right there. Neither of the check's existing two tiers
+matched — the parent heading names the facet but its own pre-subsection body has no regulation,
+and each child heading names a regulation but no facet, so it fell into the shared tier with
+nothing in its own short body to anchor proximity to. Fixed by tracking the nearest ancestor
+dedicated heading's facet and `#`-level and inheriting it into any deeper child section naming
+zero facets of its own, verified directly against the real incident report (false positive
+before the fix, clean pass after). The same run's single `editorializing_problem` firing turned
+out to be un-auditable after the fact — the returned detail string only ever recorded the
+citation URL, never the flagged claim's own wording, so once the report was rewritten there was
+no way to judge true or false positive. Fixed that observability gap so a future firing can be
+judged from `_run_state.json` alone; the calibration count stays at one confirmed real incident,
+`editorial_detection_check` stays off by default.
+
+A ponytail-audit of `completion.py`/`completion_checks.py` (prompted by "this file is too huge")
+found the actual logic lean — every check traces to a real live incident, nothing speculative —
+but `completion_checks.py` itself had grown to 2098 lines. Split it along the same
+`COMPLETION_CHECKS`/`GROUNDING_CHECKS` boundary the routing tuples already draw: a 76-line shared
+core, a 1038-line `completion_checks_structural.py`, and a 1036-line `completion_checks_grounding.py`.
+The audit's own first-pass instinct to also delete `completion.py`'s re-export block as dead code
+turned out to be wrong once the real blast radius was traced — over 50 scattered import sites in
+`test_structural_checks.py` alone depend on `engine.completion` as a stable facade — so that part
+was left fully intact. The much bigger, harder sequel: splitting `test_structural_checks.py`
+itself, which had grown to 10,701 lines as one single `main()` function (814 top-level
+statements, 199 chronologically-ordered scenarios, several sharing fixtures set up once early and
+reused bare thousands of lines later). A Python `ast`-based static checker traced all 479
+cross-section name dependencies back to their defining section before any text was moved,
+confirming a proposed 19-file topic split had zero cross-file violations once a small shared
+import header covered the handful of genuinely reused names. Verified via a sorted-line-set diff
+(every non-blank line identical, same order, across the original and all 19 extracted files) and
+the full suite producing byte-identical output to before the split; `test_structural_checks.py`
+itself is now a ~95-line thin orchestrator, same filename and invocation, so CI needed zero
+changes.
+
+Also installed the `archify` Claude Code skill and used it to build three interactive HTML system
+diagrams, checked into `diagrams/`: a whole-project architecture map (entry points through the
+completion-check engine, with the grounding trust boundary marked around untrusted fetched web
+content), a workflow diagram of the completion-check retry loop itself (later enriched with cards
+pulled directly from `ARCHITECTURE.md`'s three-bucket check invariant and its four routing
+tuples), and a sequence diagram of one research query's agent-to-agent calls end to end. Real
+methodology finding worth keeping: the diagram viewer scales a whole diagram down based on how
+much its authored width exceeds the available panel width, so a narrow-but-tall diagram doesn't
+get enough width-driven shrink to also compress its height into a normal desktop viewport —
+deliberately widening the viewBox (while watching the smallest label's projected font size)
+forces the right amount of scale-down.
 
 ## 2026-08-29 through 2026-08-30: three completion-check fixes, a new facet-completeness check, and the editorializing whack-a-mole root-cause fix
 
