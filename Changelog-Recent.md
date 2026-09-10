@@ -1,7 +1,44 @@
-# Changelog: Recent, Part I (2026-07-28 through 2026-09-07)
+# Changelog: Recent, Part I (2026-07-28 through 2026-09-09)
 
 Part 1 of the [Changelog](Changelog), most recent entries first. Continues into
 [Part II](Changelog-Recent-2).
+
+## 2026-09-09: hostile QA audit finds and fixes a live api.py/run_cli behavioral drift
+
+A hostile QA/business-logic audit, baselined on README.md/ARCHITECTURE.md before touching any
+code, found three real issues. Two small, independent fixes landed immediately: an async grounding
+check (`academic_citation_existence_problem`/`_semantic_scholar_lookup` in `utils/grounding.py`,
+opt-in via `academic_citation_verify`) was doing a blocking `time.sleep` plus a synchronous
+`httpx.get` from inside the async completion-check pipeline, freezing the whole event loop (and
+every concurrently-dispatched sub-agent with it) for the duration of each academic-citation lookup;
+fixed by offloading the call to a worker thread via `asyncio.to_thread`. Separately, `api.py`'s
+single-flight job queue, the one thing standing between concurrent research runs and corrupting
+shared module-level globals per ARCHITECTURE.md §5, had zero test proving it actually serializes
+two jobs; added a scenario to `test_api.py` proving max-concurrency stays at 1 with strict
+start/end ordering.
+
+The third finding was the still-open ROADMAP.md item on the three independently hand-maintained
+run-lifecycle loops (`run_cli`, `run_agent`/`BasicTuiAgent`, `api.py`'s `_run_research`): a past
+robustness fix landing in two surfaces and silently missing the third. Rather than attempt the full
+multi-hour unification in one pass (the TUI's approval handling executes tools client-side against
+a live widget, a structurally different mechanism from CLI/API's callback-based approval, exactly
+the "extract and see what breaks" risk ROADMAP itself warns against), three parallel research
+passes traced all three loops in full first. That research surfaced a real, currently-live bug:
+`api.py`'s `QuotaAbortException` handler still `break`s straight out of the loop instead of
+falling through into `run_completion_check`, the exact mistake `run_cli` fixed on 2026-08-27 and
+never propagated here, discarding real fetched research with zero quarantine-restore/salvage
+attempt on a forced abort. Fixing it needed an explicit `else:` guard around the malformed-tool-call
+classifier, since a bare fall-through let the exception reach `classify_malformed_retry`, which
+doesn't recognize it and re-raises, a mistake test_api.py caught immediately during the fix. Testing
+also surfaced a second, more direct bug not in the original triage: `iter_agent_stream` raises
+`asyncio.TimeoutError` the instant the wall-clock deadline has passed, and `api.py` had no handler
+for it at all (only `run_cli` did), a real mid-run deadline hit crashed the whole API job
+uncaught, since `classify_malformed_retry` doesn't recognize a bare `TimeoutError` either. Both
+fixed by mirroring `run_cli`'s exact structure, plus two smaller drift gaps (the post-loop
+deadline check now narrates instead of silently forcing the final-verdict path, and
+`context_budget_chars` accounting now counts completion-check-injected message text the same way
+`run_cli` does). `test_api.py` extended accordingly; full `test_structural_checks.py` (19 files)
+and `ruff check` unaffected.
 
 ## 2026-09-07: a fifth `check_missing_specific_item_per_facet` bug, two file splits, and three system diagrams
 
