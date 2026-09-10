@@ -64,6 +64,7 @@ of thought stays cleanly isolated by Ollama, so it doesn't pollute output.
 | `hermes3:8b` | ~5GB | Passes the isolated smoke test, but fabricates fictional system error text under DeepDelve's real prompt. |
 | `mistral:7b-instruct` | ~5-14GB | Narrates its delegation call as markdown text instead of a real tool call. |
 | MiniCPM5 1B | n/a | Zero delegation calls across every independent run, both as a paired specialist and full replacement. |
+| `Tongyi-DeepResearch-30B-A3B` (IQ3_XS/Q2_K) | ~13.6GB | DISQUALIFIED after three live runs, three distinct serious failure modes, not one recurring bug. Run 1: citation fabrication. Run 2: an uncapped 27+ minute, 58,000+ token runaway generation with no stop/tool-call token ever emitted. Run 3, after adding a hard `settings.max_generation_tokens` cap specifically for this finding: the same runaway pattern recurred but was correctly bounded to ~12,000 tokens, 320 second clean exit, zero manual intervention, and the model still never once called `delegate_tasks` (0 findings, 0 fetched URLs, 0 sub-agent invocations across 4 completion-check attempts). Root-caused, not guessed: a documented failure class of aggressively-quantized reasoning models, EOS/stop-token probability degradation under low-bit GGUF quantization inflating reasoning-token counts (arxiv 2606.02011, arxiv 2606.25519, same-family precedent unslothai/unsloth#3721). Confirmed not fixable via decoding-parameter tuning: a live A/B test found the project's own lower temperature terminated more reliably than the model's Modelfile-recommended setting, the opposite of generic "avoid greedy decoding" advice. The generation cap itself is a genuine, independently valuable infrastructure fix (kept, applies to every future candidate), but bounding a runaway only converts it into a faster, cleaner failure, it does not restore reliability. |
 
 **Ornith-1.0-9B** (deepreinforce ai, MIT license, ~9.5GB) deserves its own note: this closed a long
 standing inconclusive status, since every prior run had an independent, non model confound (a chat
@@ -89,10 +90,6 @@ capability was cleanly tested.
 * **MiniCPM4-MCP**: real infrastructure built and kept (`finetune/minicpm_tool_proxy.py`, a
   translation proxy for its Python code block tool call format), but the model itself surfaces a
   different reliability problem each run, not yet a stable specialist candidate.
-* **`Tongyi-DeepResearch-30B-A3B`**: architecturally a single fine tuned model, not a multi agent
-  system, with no grounding layer comparable to DeepDelve's. Two attempts, both impractical, one
-  killed for being too slow while genuinely making progress, one making zero progress at all
-  despite a faster smoke test.
 * **`ministral-3:8b`** (~6GB, Mistral's own Dec 2025 core library model, a distinct, newer family
   from the already disqualified October 2024 `Ministral-8B-Instruct-2410`): BLOCKED, not
   disqualified, not passed, by an open, unfixed upstream Ollama bug (`ollama/ollama#6351`,
