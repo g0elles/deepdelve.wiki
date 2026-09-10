@@ -3,6 +3,56 @@
 Part 1 of the [Changelog](Changelog), most recent entries first. Continues into
 [Part II](Changelog-Recent-2).
 
+## 2026-09-09: rag_cache grounding contradiction fixed, Tongyi-DeepResearch-30B-A3B closed out
+
+Same day, later work. A follow-up QA-audit pass (same criteria as the earlier one below) targeted
+`settings.rag_cache` (default off, "new, unvalidated against live traffic" per its own config
+comment) and found a real, confirmed-via-source contradiction: `search_verified_findings`'s own
+instructions tell the Searcher to cite a cache hit's `source_url` directly, skipping a fresh
+fetch, but the grounding pipeline's hard gate (`real_grounding_problem`, plus `fully_ungrounded`/
+`partially_ungrounded` for `findings.md`) only ever accepted URLs actually fetched that run.
+Following the tool's own instructions got that exact citation flagged as hallucinated,
+self-defeating the whole feature. Fixed with a new `verified_cache_urls_ctx`
+(`utils/run_state.py`, kept deliberately separate from `fetched_urls` so a cache-only citation
+never gets treated as "a real file exists on disk for this"), unioned into all three citation
+gates through one new shared helper. Traced and wired resume/follow-up parity per
+ARCHITECTURE.md's own checklists. Separately, `rag_cache.lookup()` never filtered by the `model`
+field `save()` already recorded, despite this project's own hard-learned rule (from the deleted
+`knowledge_cache` incident) that any persistent cross-run cache must be isolated per model, now
+fixed.
+
+Then closed out the Tongyi-DeepResearch-30B-A3B candidate (see "Disqualified" on
+[Model Bake off](Model-Bakeoff) for the full verdict). Researched the runaway-generation finding
+before building anything: ruled out an architecture/training mismatch (the model's own technical
+report describes compact, not extended, per-step reasoning) and ruled out a sampling-parameter
+fix via a live A/B test (temperature 0.2, this project's own config, terminated MORE reliably
+than the model's Modelfile-recommended 0.6, the opposite of generic "avoid greedy decoding"
+advice). Root-caused instead to a documented failure class of aggressively-quantized reasoning
+models, EOS/stop-token probability degradation under low-bit GGUF quantization, with primary
+literature and a same-family precedent to back it. Implemented `settings.max_generation_tokens`
+(default 12000) as the standard mitigation for that failure class, a genuine infrastructure fix
+independent of Tongyi's own fate.
+
+The re-test that followed caught a second, more interesting bug: the cap's first implementation
+was silently inert on Ollama's OpenAI-compat endpoint. `agent_framework_openai`'s client
+translates the generic `max_tokens` field to `max_completion_tokens` before sending the request,
+correct for real `api.openai.com`, but Ollama's compat shim silently ignores that newer field
+name. The original unit test only checked the returned options dict, never the actual wire
+request, so it passed while doing nothing; a live re-test showed the same generation blow past
+40,000, then 62,000, decoded tokens with the "cap" active. Fixed properly by routing the cap
+through `extra_body["max_tokens"]` specifically for the Ollama-shim path, verified twice before
+re-running: a direct SDK-level call and the full live re-test itself, both confirmed generation
+now stops exactly where configured. One real-world complication along the way: the first stuck
+run left an orphaned `llama-server` process that outlived the client disconnect and needed a
+privileged kill to clear, a known Ollama/llama.cpp limitation, not a DeepDelve bug.
+
+With the cap correctly engaged, the clean re-test finished in 320 seconds instead of a 27-minute
+runaway, but the model still never called `delegate_tasks` once across 4 completion-check
+attempts, zero findings, zero fetched URLs. Three live runs now, three distinct serious failure
+modes (fabrication, an uncapped runaway, zero delegation even once safely capped), clearing this
+project's own Model Evaluation Standard bar for a final verdict: DISQUALIFIED. The generation cap
+itself stays, a real safety net for every future candidate regardless.
+
 ## 2026-09-09: hostile QA audit finds and fixes a live api.py/run_cli behavioral drift
 
 A hostile QA/business-logic audit, baselined on README.md/ARCHITECTURE.md before touching any
