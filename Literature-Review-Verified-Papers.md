@@ -56,3 +56,23 @@ Part 1 of the [Literature Review](Literature-Review): primary source verified pa
 
 > [!NOTE]
 > Checked specifically for applicability and found genuinely not adoptable here. The paper's own most striking finding is that OpenAI's search-augmented models showed zero stale URLs among their non-resolving citations, meaning all of those were outright fabrications generated without ever retrieving the page at all. DeepDelve's own architecture already forecloses that failure mode more strongly: a URL cannot become citable at all unless DeepDelve's own fetch tool actually retrieved it in the same run. Real, well evidenced research, genuinely not needed for DeepDelve's specific architecture.
+
+## "MiniCheck: Efficient Fact-Checking of LLMs on Grounding Documents"
+
+(Tang, Laban, Durrett, UT Austin + Salesforce AI Research, arXiv:2404.10774, 30 pp, read in full including appendices on 2026-10-01). A small fact-checker trained to judge whether a claim is supported by a grounding document, with the multi-document rule fixed as the maximum over chunks (about 400 tokens each) at a fixed 0.5 threshold. Its Table 5 reports that splitting claims into atomic sub-claims gives no consistent gain (MiniCheck-FT5 loses 1.4 balanced accuracy) at 2 to 4 times the cost, which is why DeepDelve did not build the atomic split. On this project's own data the shipped deberta-v3-large model scores AUROC 1.00 on wrong-source negatives but only 0.65 on 8 hand-labelled bad pairs and flags 4 of 23 correct claims at a 0.1 cutoff, so it stays an opt-in, advisory signal with no defensible threshold (see ROADMAP Pending, `eval/claim_support/`).
+
+## "gpt-oss-120b & gpt-oss-20b Model Card"
+
+(OpenAI, arXiv:2508.10925, 35 pp, read in full on 2026-09-30). The primary source for how DeepDelve's main model is steered. The model is trained for exactly three reasoning levels set by a `Reasoning: low|medium|high` system line (section 2.5.2), there is no off mode, and accuracy rises log-linearly with chain-of-thought length (section 2.6.1, Figure 3). Table 3 for gpt-oss-20b at low, medium and high: Tau-Bench Retail (function calling) 35.0, 47.3, 54.8; SWE-bench Verified 37.4, 53.2, 60.7; GPQA 56.8, 66.0, 71.5. A lower level is therefore not free for tool use (about 12 points below medium on Tau-Bench Retail), though these are benchmark numbers, not this project's tasks. Read together with Ollama's thinking docs and ollama/ollama#12589: with `think=false` the gpt-oss template emits no `Reasoning:` line at all, so `false` is an untrained configuration, not "off".
+
+## "Sufficient Context: A New Lens on Retrieval Augmented Generation Systems"
+
+(Joren, Zhang, Ferng, Juan, Taly, Rashtchian, UC San Diego + Duke + Google, arXiv:2411.06037, ICLR 2025, 25 pp, read in full on 2026-10-23). Defines sufficiency as a binary property of a question and its context, where incomplete, inconclusive or contradictory context counts as insufficient. An LLM autorater reaches 93% accuracy on 115 hand-labelled items (Gemini 1.5 Pro, one-shot; FLAMe-24B 87.8%). Models still answer correctly 35 to 62% of the time with insufficient context, and adding retrieval lowered abstention (Claude 3.5 Sonnet 84.1% to 52%). The authors name the binary label as a limitation and propose a graded score as future work. For DeepDelve this means a binary "unanswered" verdict from the pipeline's gap judge is not a safe basis for telling a reader "no evidence was found", which is why gap disclosures now speak only about the named quantity (repo `ARCHITECTURE.md` section 2, "Builder fixes do not stick").
+
+## "Towards Trustworthy Report Generation: A Deep Research Agent with Progressive Confidence Estimation and Calibration"
+
+(Yuan, Wang, Lei, Shanghai AI Laboratory + Southeast University, arXiv:2604.05952, 20 pp, read in full on 2026-10-23). Puts a per-claim confidence score (1 to 10, high above 6, low below 4) inline in a generated report and decomposes the report into question-answering sub-tasks. Reports an expected calibration error of 0.34 on xBench-DeepSearch against 0.36 to 0.53 for baselines, and a mid-table 34.13 overall on DeepResearch Bench (Table 3). 
+
+> [!NOTE]
+> The abstract says the method "significantly increases user trust", but the paper contains no user study. The confidence head is described as trained in earlier work, and the report comparison is qualitative. Useful as a graded per-claim alternative to binary disclosure, not as evidence about how readers respond to it.
+

@@ -12,6 +12,10 @@ Part 2 of the [Literature Review](Literature-Review): downgraded citations, reje
 
 (arXiv:2603.11445). Originally the most interesting lead in a batch for its DAG of sub question dependencies. In full: 25 queries, one model family for both execution and judging, no significance testing, code unreleased, and the paper's own text attributes most of its gains to a retry loop DeepDelve's completion checks already have, not the DAG structure. Downgraded to a name worth remembering, not evidence to act on.
 
+### "Don't Hallucinate, Abstain: Identifying LLM Knowledge Gaps via Multi-LLM Collaboration"
+
+(Feng, Shi, Wang, Ding, Balachandran, Tsvetkov, arXiv:2402.00367, 27 pp). Main body only (pages 1 to 9) read on 2026-10-23; appendix and references NOT read, so this is not marked verified. Per-question answer or abstain decisions with 14 mechanisms; the two proposed collaboration methods beat the strongest baseline in 9 of 12 settings. It is about abstaining on a single question, not about disclosing partial coverage in a long report, so it is not load bearing for DeepDelve.
+
 ## Verified findings worth acting on
 
 ### "Do Agents Need to Plan Step by Step?"
