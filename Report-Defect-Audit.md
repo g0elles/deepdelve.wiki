@@ -2,7 +2,7 @@
 
 A hand audit of ten finished DeepDelve reports, read the way a scientist would read them: every cited claim checked against the saved source, every part of the question checked against the report. The goal was a map of what actually goes wrong, so that later changes can be justified by a measured defect instead of a hunch. **No code or default was changed because of this audit.**
 
-Status: data collection and labelling are finished. A human review of a subset of the findings is still pending, so treat every number here as provisional.
+Status: data collection and labelling are finished. A human review of a 20-item sample (10 random severity 3 findings, 10 random severity 1 or 2) was done by the project owner, who agreed with all 20; it was one reader, without per-item notes. Treat the numbers as provisional all the same: the 8-report validation set below has not been human-reviewed.
 
 ## Why this was done
 
@@ -67,7 +67,7 @@ On 40 random claim and cited-source pairs the blind second labeller agreed with 
 
 ## Limits
 
-* One labeller plus one machine check; the human review of a 20-item subset is pending.
+* One labeller plus one machine check; a 20-item human review agreed with every sampled finding, but it was one reader (the project owner) and covers about a fifth of the findings.
 * Ten reports; three of the queries are policy or technology rather than science.
 * Seven reports are one run each from saved evidence, so run-to-run variance is not measured.
 * Retrieval and fetching failures are under-sampled by design.
