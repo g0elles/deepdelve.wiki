@@ -87,6 +87,14 @@ None of these is built. Each needs a labelled set and a pre-registered A/B befor
 7. Make the cross-source contradiction check require the same quantity and subject, since its false alarms cost the most time.
 8. Warn when the evidence stage keeps few quotes or fetches few pages in absolute terms (the keep rate is uninformative). Weak: the one thin set produced the best calibrated report, so this may not be worth building.
 
+## Follow-up (same day)
+
+* **Two false-alarm repairs merged** into the working branch. The cross-source contradiction check read a decimal percentage such as 29.1% as a bare decimal and compared it with unrelated numbers; the claim-support check treated "Pacific Island" and "Pacific Islands" as different terms. Each has a test that fails without the fix. On the ten audited reports the first check no longer fires and the second keeps its three real catches and loses its false alarm.
+* **Cheap validation instead of a new batch.** A planned batch of ten new reports (6 to 10 hours of GPU) was cancelled. Eight existing reports were drawn by a fixed rule and labelled before any detector ran on them: 59 defects, 14 of severity 3, and 7 of the 8 reports have at least one severity 3 defect (first set: 10 of 10).
+* **Detector results on the new reports.** The figure-in-context detector fired 16 times with no false hit, but all hits came from one class, citation numbers that do not match the source list, so it stays advisory. The citation-structure rule for many citations on one sentence scored 0.67 and was dropped. The weak-source list was precise (4 of 4) but found only 2 of 4 reports with a weak-source defect. A new false alarm class was found in the claim-support check (a sentence beginning "Using Raft ..." is read as a two-word term) and is not fixed.
+* **A frequent defect with no detector yet:** comparisons on different measures were a severity 3 defect in 5 of the 8 new reports (for example a country's internet penetration set beside the other's share of services online, or the OECD index set beside the UN index under one name).
+* **Advisory hints.** `evaluate_run` now prints the detector findings under the scorecard as hints, never as flags. Nothing is shown in the user-facing report yet.
+
 ## Files
 
 Protocol, worksheet and label tools, label files and the tabulation script are under `eval/audit_runs/` in the main repo. Counts in this page come from `tabulate.py` over the label files.
