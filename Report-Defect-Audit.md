@@ -55,7 +55,7 @@ What went well: one report (remote work) hedged every vendor figure with its pro
 
 ### Where the problems arise
 
-Almost all defects were attributed to the writing stage. That is partly by construction, because seven of the ten runs reuse saved evidence, so retrieval failures are under-sampled. The one clear evidence-stage failure: for the remote work query the pipeline fetched 39 pages but kept 15 of 1,163 extracted quotes, so the writer received 8 findings from 7 sources while research papers sat unused in the saved pages.
+Almost all defects were attributed to the writing stage. That is partly by construction, because seven of the ten runs reuse saved evidence, so retrieval failures are under-sampled. The one clear evidence-stage case: for the remote work query the pipeline fetched the fewest pages of any of 32 saved evidence sets (39, against a median of 88) and kept 15 quotes (median 43), so the writer received 8 findings from 7 sources while research papers sat unused in the saved pages. The keep rate itself is not the signal: 1.3% is ordinary, since across the 32 sets it runs from 0.4% to 1.7% (median 1.1%). A low absolute count of kept quotes and fetched pages is what marks a thin evidence set. That report was also the best calibrated of the ten and had the fewest defects, so thin evidence did not by itself produce more errors here.
 
 ## What the existing checks did
 
@@ -85,7 +85,7 @@ None of these is built. Each needs a labelled set and a pre-registered A/B befor
 5. Check that every part of the query maps to a report section.
 6. Flag the same metric from different editions or years side by side.
 7. Make the cross-source contradiction check require the same quantity and subject, since its false alarms cost the most time.
-8. Warn when the evidence stage keeps a tiny share of the extracted quotes.
+8. Warn when the evidence stage keeps few quotes or fetches few pages in absolute terms (the keep rate is uninformative). Weak: the one thin set produced the best calibrated report, so this may not be worth building.
 
 ## Files
 
