@@ -42,6 +42,9 @@ Standalone reviews of DeepDelve against its own goals and against comparable pro
   `feedback/deep_research_landscape.md`.
 * **[Codebase Review](Codebase-Review)**: a strict architecture and code critique of DeepDelve.
   This used to be `feedback/project_review.md`.
+* **[Report Defect Audit](Report-Defect-Audit)**: a hand audit of ten finished reports (2026-10-24):
+  every cited claim checked against its saved source, defects typed and ranked by severity, and
+  what the existing checks did and did not catch. Provisional until the human review is done.
 
 ## Reference
 

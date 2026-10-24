@@ -27,6 +27,7 @@
 * [Comparative Analysis](Comparative-Analysis)
 * [Landscape Survey](Landscape-Survey)
 * [Codebase Review](Codebase-Review)
+* [Report Defect Audit](Report-Defect-Audit)
 
 **Reference**
 * [References](References)
