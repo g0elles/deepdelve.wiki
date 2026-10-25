@@ -39,6 +39,7 @@
 * [Landscape Survey](Landscape-Survey)
 * [Codebase Review](Codebase-Review)
 * [Report Defect Audit](Report-Defect-Audit)
+* [Comprehension Diagnostic](Comprehension-Diagnostic)
 
 **Reference**
 * [References](References)
