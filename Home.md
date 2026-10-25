@@ -5,6 +5,13 @@ moved it out so the working docs (README, ARCHITECTURE, METHODOLOGY, ROADMAP) ca
 what's currently true and currently open. Use the sidebar to jump around, or browse by category
 below.
 
+## Design & plans
+
+* **[Architecture](Architecture)**: how the completion-check and writer-dispatch engine works. Read before touching `src/engine/completion.py`, resume, or `RunState.data`. This used to be `ARCHITECTURE.md`.
+* **[Methodology](Methodology)**: why the verification layer is built the way it is, and what is novel about it. This used to be `METHODOLOGY.md`.
+* **[Roadmap](Roadmap)**: what is done, what is open, and the incident history. This used to be `ROADMAP.md`.
+* **[Whitepaper](Whitepaper)**: lessons from building and evaluating DeepDelve. This used to be `WHITEPAPER.md`.
+
 ## History
 
 Dated incident logs and closed out work.

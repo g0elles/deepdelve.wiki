@@ -1,5 +1,11 @@
 **[Home](Home)**
 
+**Design & Plans**
+* [Architecture](Architecture)
+* [Methodology](Methodology)
+* [Roadmap](Roadmap)
+* [Whitepaper](Whitepaper)
+
 **History**
 * [Changelog](Changelog)
   * [Recent I](Changelog-Recent)
