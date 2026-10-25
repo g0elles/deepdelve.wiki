@@ -1,7 +1,7 @@
 # DeepDelve Wiki
 
 This wiki holds the historical and reference material that used to live inside the main repo. We
-moved it out so the working docs (README, ARCHITECTURE, METHODOLOGY, ROADMAP) can stay focused on
+moved it out so the README can stay short and the design and plan documents live here, focused on
 what's currently true and currently open. Use the sidebar to jump around, or browse by category
 below.
 
