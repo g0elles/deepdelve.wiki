@@ -53,6 +53,7 @@ Standalone reviews of DeepDelve against its own goals and against comparable pro
 * **[Report Defect Audit](Report-Defect-Audit)**: a hand audit of ten finished reports (2026-10-24):
   every cited claim checked against its saved source, defects typed and ranked by severity, and
   what the existing checks did and did not catch. Provisional until the human review is done.
+* **[Comprehension Diagnostic](Comprehension-Diagnostic)**: reading vs writing failures across local models on 10 real papers (2026-10-24/25), with no-thinking formats.
 
 ## Reference
 
