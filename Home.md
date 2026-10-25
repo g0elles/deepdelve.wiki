@@ -32,6 +32,7 @@ Everything about which model DeepDelve runs on, and why.
 
 Standalone reviews of DeepDelve against its own goals and against comparable projects.
 
+* **[Research notes](Research-Small-Model-Reliability)**: why small models struggle with this design ([Small Model Reliability](Research-Small-Model-Reliability)), why Builder fixes do not stick ([Builder Fix Durability](Research-Builder-Fix-Durability)), how agent harnesses are built ([Harness Design](Research-Harness-Design)), and the literature behind the open items ([Open Items Literature](Research-Open-Items-Literature)). The old `RESEARCH.md §N` references map through the [Section Crosswalk](Literature-Review-Section-Crosswalk). These used to be `RESEARCH*.md` files at the repo root.
 * **[Academic Compliance Review](Academic-Compliance-Review)**: an audit of DeepDelve against its
   primary reference paper (DelveAgent, arXiv:2606.18648) and the 2026 literature. This used to be
   `feedback/academic_compliance_and_literature.md`.

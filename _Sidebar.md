@@ -21,6 +21,11 @@
   * [Hardware & Serving](Literature-Review-Hardware-And-Serving)
   * [Bake off Findings I](Literature-Review-Bakeoff-Findings)
   * [Bake off Findings II](Literature-Review-Bakeoff-Findings-2)
+  * [Section Crosswalk](Literature-Review-Section-Crosswalk)
+* [Small Model Reliability](Research-Small-Model-Reliability)
+* [Builder Fix Durability](Research-Builder-Fix-Durability)
+* [Harness Design](Research-Harness-Design)
+* [Open Items Literature](Research-Open-Items-Literature)
 
 **Reviews & Audits**
 * [Academic Compliance Review](Academic-Compliance-Review)
