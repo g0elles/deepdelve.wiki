@@ -54,6 +54,7 @@ Standalone reviews of DeepDelve against its own goals and against comparable pro
   every cited claim checked against its saved source, defects typed and ranked by severity, and
   what the existing checks did and did not catch. Provisional until the human review is done.
 * **[Comprehension Diagnostic](Comprehension-Diagnostic)**: a controlled test of reading versus writing in 13 local model setups on 10 real papers (2026-10-24/25): results, effect of context size and sampling conditions, thinking-control behaviour, threats to validity, and candidate writer-role interventions.
+* **[Default Model](Default-Model)**: the one place that states the default and evaluation-baseline model, the evidence behind the candidates, where the name is configured, and the change procedure. The project rules point here.
 
 ## Reference
 
