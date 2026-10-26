@@ -26,7 +26,7 @@ Comprehension Diagnostic (see [Comprehension Diagnostic](Comprehension-Diagnosti
 | Bolt-E4B | 6.2 GB | 82 | 11.6% | 0 |
 | gpt-oss:20b (named level medium) | 13 GB | 90 | 20.5% | 5 |
 
-Pipeline path, first live comparison (2026-10-25, same code and settings, deterministic evidence stage then writer, 20 minute cap, one run per cell, so a signal and not a verdict):
+Pipeline path, first live comparison (full write-up and the resulting changes: [Pipeline Model Comparison](Pipeline-Model-Comparison); 2026-10-25, same code and settings, deterministic evidence stage then writer, 20 minute cap, one run per cell, so a signal and not a verdict):
 
 | Query | ornith-1.5:9b | gemma4:12b |
 |---|---|---|

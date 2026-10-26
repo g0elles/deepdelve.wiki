@@ -55,6 +55,7 @@ Standalone reviews of DeepDelve against its own goals and against comparable pro
   what the existing checks did and did not catch. Provisional until the human review is done.
 * **[Comprehension Diagnostic](Comprehension-Diagnostic)**: a controlled test of reading versus writing in 13 local model setups on 10 real papers (2026-10-24/25): results, effect of context size and sampling conditions, thinking-control behaviour, threats to validity, and candidate writer-role interventions.
 * **[Default Model](Default-Model)**: the one place that states the default and evaluation-baseline model, the evidence behind the candidates, where the name is configured, and the change procedure. The project rules point here.
+* **[Pipeline Model Comparison](Pipeline-Model-Comparison)**: first live comparison of ornith-1.5:9b and gemma4:12b on the deterministic evidence path (2026-10-25), the duplicate-facet attempts that failed, and the table of conclusions and the changes they lead to.
 
 ## Reference
 

@@ -41,6 +41,7 @@
 * [Report Defect Audit](Report-Defect-Audit)
 * [Comprehension Diagnostic](Comprehension-Diagnostic)
 * [Default Model](Default-Model)
+* [Pipeline Model Comparison](Pipeline-Model-Comparison)
 
 **Reference**
 * [References](References)
