@@ -33,7 +33,7 @@ Everything about which model DeepDelve runs on, and why.
 * **[Literature Review](Literature-Review)**: the SOTA literature review behind DeepDelve's
   architecture decisions, split into six parts by topic (Verified Papers, Leads & Corrections,
   Architecture Synthesis, Hardware & Serving, and a two part Bake off Findings). This used to be
-  `RESEARCH.md`.
+  `RESEARCH.md`. Part 6 is the [writer role](Literature-Review-Writer-Role) review (attributed report generation).
 * **[Research notes](Research-Small-Model-Reliability)**: why small models struggle with this design ([Small Model Reliability](Research-Small-Model-Reliability)), why Builder fixes do not stick ([Builder Fix Durability](Research-Builder-Fix-Durability)), how agent harnesses are built ([Harness Design](Research-Harness-Design)), and the literature behind the open items ([Open Items Literature](Research-Open-Items-Literature)). The old `RESEARCH.md §N` references map through the [Section Crosswalk](Literature-Review-Section-Crosswalk). These used to be `RESEARCH*.md` files at the repo root.
 
 ## Reviews & Audits

@@ -42,3 +42,7 @@ search summary and shouldn't be treated as verified fact.
      root cause, and the extended comparative survey.
    * **[Part II](Literature-Review-Bakeoff-Findings-2)**: the Lisbon/Mexico convergence chase, the
      2026-08-17 seven fix arc, and AgentFloor.
+6. **[The Writer Role](Literature-Review-Writer-Role)**: attributed and evidence-first report
+   generation (ALCE, Attribute First, SEMQA, GenerationPrograms, blueprint planning, constrained
+   citation decoding, report evaluation), with implementation notes and the hypotheses to
+   test for the writer redesign (2026-10-25).
