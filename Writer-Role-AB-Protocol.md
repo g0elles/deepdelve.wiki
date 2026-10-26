@@ -10,14 +10,14 @@ Does a writer that takes figures, quotes, citation numbers and gaps from code, a
 
 * **Inputs:** the ten findings sets of the [Comprehension Diagnostic](Comprehension-Diagnostic) (hand-keyed answers, true by construction), so every defect belongs to the writer.
 * **Models:** `ornith-1.5:9b` and `gemma4:12b`, one at a time, thinking resolved per model (`src/utils/thinking.py`), 64K context. `gpt-oss` is excluded by decision.
-* **Seeds:** three per cell (0, 1, 2). The baseline arm reuses the existing diagnostic outputs and adds two further seeds.
+* **Seeds:** three per cell (0, 1, 2), the baseline arm included (fresh runs, so every cell shares the same code, settings and serving).
 * **Raw check first:** thinking control and a schema-constrained call are raw-tested on each served model before its cells run (Model Evaluation Standard, point 1).
 
 ## 3. Arms
 
 | Arm | What changes | Implementation |
 |---|---|---|
-| A0 | Baseline: the Builder instructions as shipped, free text | `eval/comprehension/run_writing.py` |
+| A0 | Baseline: the Builder instructions as shipped, free text, seeds 0 to 2 | `eval/comprehension/run_writing.py` with `DD_SEED` |
 | A1 | H3: task prompt asks for facts, caveats and gaps only, forbids new figures, names and abbreviation expansions, fixes a length budget | Prompt variant of A0 |
 | A2 | H2: A1 plus citation ids restricted to the finding numbers by a JSON schema, evidence field before text | `eval/writer_spike` pattern, per finding numbering |
 | A3 | H1: code renders headings, quotes, citation numbers, gaps and sources; the model writes only the overview and one short paragraph per topic; each sentence is verified | `src/writer/compiled.py`, one best-of-1 draft, one repair, verbatim fallback |
@@ -32,6 +32,8 @@ H5 (separate reader and writer) is deferred to stage 2. In the findings sets eac
 **Deterministic, per report.** Invalid citation ids, figures (two or more digits) absent from the findings, abbreviations absent from the findings, uncited sentences, words, seconds, and the share of units that fell back to a verbatim quote.
 
 **Also.** Coverage of the query's parts (each keyed question answered or its gap stated, scored as in the reading test), and a readability rating by one rater, recorded separately and not part of the pass rule.
+
+**Labelling plan (added 2026-10-26, before any stage 1 output beyond a one-paper dry run).** All three seeds are generated and every deterministic measure is computed on all of them. Defect labelling is done on seed 0 first: 5 arms by 10 papers by 2 models, 100 reports, with arm and model hidden. Seeds 1 and 2 are labelled only if the decision rules of section 5 cannot be applied to seed 0 alone, that is when an arm's Wilson interval overlaps the pass threshold or the baseline cell. This keeps the labelling effort proportional to what the decision needs and fixes the rule before results exist.
 
 **Labeller.** One labeller, as in the diagnostic. The labelling key is written before the new arms run, and labelling is done blind to the arm.
 
