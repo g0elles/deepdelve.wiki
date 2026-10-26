@@ -42,6 +42,8 @@
 * [Comprehension Diagnostic](Comprehension-Diagnostic)
 * [Default Model](Default-Model)
 * [Pipeline Model Comparison](Pipeline-Model-Comparison)
+* [Writer Redesign Plan](Writer-Redesign-Plan)
+* [Writer Role A/B Protocol](Writer-Role-AB-Protocol)
 
 **Reference**
 * [References](References)
