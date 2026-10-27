@@ -58,4 +58,5 @@ The completion-check verdict matrix (`tests/test_structural_checks.py`), the Fin
 
 ## 8. Changelog
 
+* 2026-10-26 (later): stage 1 run; results and the post hoc arms A3b and A4b (overview prompt fixed after seeing seed 0) are on [Writer Role A/B Results](Writer-Role-AB-Results). Labelling deviations: units counted with a corrected sentence rule, seed 1 labelled only for cells that overlapped a decision line.
 * 2026-10-26: protocol written; arms A3 and A4 implemented and unit-tested offline; one live smoke run of the compiled writer on a saved evidence directory (36 s, 5 units, 1 repair, no fallback) is the only model output seen so far.

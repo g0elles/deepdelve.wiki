@@ -45,7 +45,7 @@ Seen in real runs: a warm-climate cost quote kept for a cold-climate question, c
 
 | Phase | What | GPU |
 |---|---|---|
-| 2 | Stage 1 A/B on the ten keyed sets | Yes, about an hour per model |
+| 2 | Stage 1 A/B on the ten keyed sets. Done 2026-10-26, see [results](Writer-Role-AB-Results): compiled writer passes for ornith, no clear gain for gemma, prompt-only arms fail coverage | Yes, about an hour per model |
 | 3 | Winning arm in the real loop on three to four full queries; finish the remaining comparison queries (semaglutide, Iceland 2008, Spanish sugar taxes) with at least two runs per cell | Yes |
 | 4 | Default-model decision, update of the shipped defaults and README, merge with the user's approval, parity and verdict-matrix checks | No |
 
