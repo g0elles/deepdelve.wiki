@@ -72,3 +72,14 @@ This matches the judgements that failed on general models in the [Writer Scope a
 Sources: github.com/ollama/ollama/issues/14601, /issues/19524, /pull/18391, release notes v0.40.10 to v0.40.16, raw.githubusercontent.com/ollama/ollama/main/docs/development.md, github.com/maternion/ollama-rocm-mlx README.
 
 Sources (sections 1 to 4): ollama.com/library (newest), ollama.com/blog/decision-models, docs.ollama.com/api/systemone, ollama.com/library/{model} pages, huggingface.co/api/models, huggingface.co/Qwen/Qwen2.5-14B-Instruct generation_config.json, model cards named above.
+
+## 6. Decision-model probe result (2026-11-20): FAIL, closed for clef-flash and d3:4b
+
+Pre-registered in `eval/decision_probe/PREREG.md` before any run; per-row output in `eval/decision_probe/runs/`. Ollama 0.40.9 (no upgrade needed; both models answer on `/v1/systemone`). The endpoint ignores `options.num_ctx`; the publishers' Modelfiles set 16384 (clef-flash, 14.4 GB VRAM) and 4096 (d3); every probe input is under about 100 tokens. No text is generated, so sampling does not apply.
+
+| Task | Bar | clef-flash (9B) | d3:4b-q8_0 |
+|---|---|---|---|
+| S, scope (542 rows, 44 out) | flag at least 2/3 of out rows, at most 15% of not-out | 19/44 = 0.43, 4.0% (AUROC 0.797) | 16/44 = 0.36, 7.0% (AUROC 0.785) |
+| A, answerability (486 pairs) | precision 0.85, recall 0.80, pick 0.90 | 0.883, 0.739, 0.915 (AUROC 0.835) | 0.809, 0.876, 0.898 (AUROC 0.808) |
+
+Both models fail both tasks, so by the decision rule the approach is closed for these two models. The pipeline's existing `facet_unanswered` picker stays (0.913 pick on the same set). clef-flash is close on answerability (fails on recall only); a larger or newer decision model would need its own pre-registered run.
