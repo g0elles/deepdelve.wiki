@@ -45,6 +45,8 @@
 * [Writer Redesign Plan](Writer-Redesign-Plan)
 * [Writer Role A/B Protocol](Writer-Role-AB-Protocol)
 * [Writer Role A/B Results](Writer-Role-AB-Results)
+* [Writer Scope and Coverage Probes](Writer-Scope-And-Coverage-Probes)
+* [Human Labelling Guide](Human-Labelling-Guide)
 
 **Reference**
 * [References](References)
