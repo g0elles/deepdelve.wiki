@@ -19,6 +19,7 @@
 
 **Model Research**
 * [Model Bake off](Model-Bakeoff)
+* [Model Candidates Survey 2026-11](Model-Candidates-Survey-2026-11)
 * [Fine-tuning](Fine-tuning)
 * [Literature Review](Literature-Review)
   * [Verified Papers](Literature-Review-Verified-Papers)

@@ -28,6 +28,7 @@ Everything about which model DeepDelve runs on, and why.
 
 * **[Model Bake off](Model-Bakeoff)**: the full local model bake off history and verdicts, one
   entry per candidate tried. This used to be `MODELS.md`.
+* **[Model Candidates Survey 2026-11](Model-Candidates-Survey-2026-11)**: models released since the last bake off round that fit 16 GB, the user's qwen2.5-14b-agent Modelfile, and the new decision-model category (`/v1/systemone`).
 * **[Fine-tuning](Fine-tuning)**: the GRPO fine-tuning history, from the first feasibility smoke
   test through each trained round's own live verdict.
 * **[Literature Review](Literature-Review)**: the SOTA literature review behind DeepDelve's
