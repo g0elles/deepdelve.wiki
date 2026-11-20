@@ -54,8 +54,21 @@ This matches the judgements that failed on general models in the [Writer Scope a
 
 ## 4. Status and next steps
 
-* Downloaded 2026-11-20 (user approval): `pplx-decider-flash`, `clef-flash`.
+* Downloaded 2026-11-20 (user approval): `clef-flash`, `d3:4b-q8_0` (`pplx-decider-flash` failed: MLX-only tags, see section 5).
 * Decision probe pre-registered in `eval/decision_probe/PREREG.md`: scope (542 labelled judge candidates, the scope probe's bar) and answerability (486 labelled facet and quote pairs; precision 0.85, recall 0.80, pick 0.90), one question per request, both models, after the comparison batch and the qwen runs.
 * General-model shortlist after qwen2.5: `bonsai-2:27b` (needs download approval and a thinking-off raw test).
 
-Sources: ollama.com/library (newest), ollama.com/blog/decision-models, docs.ollama.com/api/systemone, ollama.com/library/{model} pages, huggingface.co/api/models, huggingface.co/Qwen/Qwen2.5-14B-Instruct generation_config.json, model cards named above.
+## 5. Qwen tool calls on Ollama, and MLX (researched 2026-11-20)
+
+**Tool-definition bug (ollama/ollama#14601, open).** Since v0.14.0 Ollama passes tools to templates as types whose `.Function` has no JSON `String()` method, so a template line `{"type": "function", "function": {{ .Function }}}` prints Go struct syntax, not JSON. The user's `qwen2.5-14b-agent` template has exactly this line (stock Qwen2.5 template). A third-party measurement in the issue (same GGUF, prompt as the only variable, 40 cases) found tool selection unaffected but exact arguments 31/40 under Ollama's rendering against 39/40 with the correct JSON schema, on qwen2.5:0.5b; qwen2.5:1.5b was unaffected on that set. Fix PR #18391 ("render tool function and parameters as JSON") is open since 2026-09-11; no release up to v0.40.17 mentions it.
+* Template fix, confirmed by the issue reporter: `{{ .Function | json }}`. Prepared as a derived model in `eval/qwen_toolfix/Modelfile` (`qwen2.5-14b-agent-jsonfix`, original untouched) with a raw `/api/chat` check `eval/qwen_toolfix/raw_tools.py` (12 cases, structured `tool_calls`, right tool, exact arguments), to run original against fix.
+* Server-wide alternative from ollama/ollama#19524 (closed): `OLLAMA_GO_TEMPLATE=false` drops the Go template so the runner uses the model's embedded Jinja template with llama.cpp's grammar-constrained tool calls. It fixed qwen3:8b there but not qwen2.5-coder:7b (calls still came back as JSON in `content`), and it would change serving for every model, so it is not used during comparisons.
+* Scope: the evidence pipeline and the compiled writer call models with a JSON `format` schema, not the `tools` parameter, so the template bug does not affect the c2 to c4 comparison runs. It matters for the free-form agent loop.
+
+**MLX.** Ollama's MLX engine runs safetensors models. It is on by default on Apple Silicon; on Linux it is an optional source build whose only documented GPU backend is CUDA 13 with cuDNN 9 (docs/development.md). No official ROCm backend exists. A one-person fork, `maternion/ollama-rocm-mlx` (MIT, 0 stars, last update 2026-09-28), adds an MLX ROCm backend for gfx1200, tested on an RX 9060 XT with ROCm 10; this machine has ROCm 7.2.4, and the fork replaces the system Ollama through a source build and a piped install script. Not adopted. MLX is not needed for the probe: `clef-flash`, `d3` and `tev1` ship GGUF (`q8_0`) tags. `pplx-decider-flash` ships only MLX-format tags on Ollama (pull failed with "this model requires MLX support"); Perplexity's GGUF is on Hugging Face but an import may not carry Ollama's decision capability, so `d3:4b-q8_0` replaced it.
+
+**Version note.** This machine runs Ollama 0.40.9. Release notes add `d3` in v0.40.11, `d1` in v0.40.12 and AutoTrust in v0.40.15 (current: v0.40.16, v0.40.17 pre-release), so `d3` may need an upgrade; checked by a raw call before the probe.
+
+Sources: github.com/ollama/ollama/issues/14601, /issues/19524, /pull/18391, release notes v0.40.10 to v0.40.16, raw.githubusercontent.com/ollama/ollama/main/docs/development.md, github.com/maternion/ollama-rocm-mlx README.
+
+Sources (sections 1 to 4): ollama.com/library (newest), ollama.com/blog/decision-models, docs.ollama.com/api/systemone, ollama.com/library/{model} pages, huggingface.co/api/models, huggingface.co/Qwen/Qwen2.5-14B-Instruct generation_config.json, model cards named above.
