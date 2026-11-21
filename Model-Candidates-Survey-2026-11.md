@@ -82,4 +82,11 @@ Pre-registered in `eval/decision_probe/PREREG.md` before any run; per-row output
 | S, scope (542 rows, 44 out) | flag at least 2/3 of out rows, at most 15% of not-out | 19/44 = 0.43, 4.0% (AUROC 0.797) | 16/44 = 0.36, 7.0% (AUROC 0.785) |
 | A, answerability (486 pairs) | precision 0.85, recall 0.80, pick 0.90 | 0.883, 0.739, 0.915 (AUROC 0.835) | 0.809, 0.876, 0.898 (AUROC 0.808) |
 
-Both models fail both tasks, so by the decision rule the approach is closed for these two models. The pipeline's existing `facet_unanswered` picker stays (0.913 pick on the same set). clef-flash is close on answerability (fails on recall only); a larger or newer decision model would need its own pre-registered run.
+Round 2 (pre-registered amendment, same bars): the highest-ranked decision models that run as GGUF in Ollama within 16 GB, chosen from the JevBench leaderboard (benchmarkheaven.com/jev-models, 2026-11-19), where clef-flash scores 42.2 and the 4B d3 (board name d3-mini) 50.8.
+
+| Task | nimble-v3:9b-q8_0 (CC BY-NC 4.0, board 56.5) | d3:9b-q8_0 (Apache 2.0, unranked) |
+|---|---|---|
+| S, scope | 25/44 = 0.57, 25.9% (AUROC 0.735) | 26/44 = 0.59, 10.8% (AUROC 0.852) |
+| A, answerability | 0.904, 0.756, pick 0.941 (AUROC 0.859) | 0.845, 0.782, pick 0.949 (AUROC 0.796) |
+
+All four models fail both tasks, so by the decision rule the approach is closed for these models. One line is worth a separate test: on answerability both 9B models clear the pick bar (0.941, 0.949, against 0.913 for the current `facet_unanswered` picker) but miss on recall. A pick-only use would need its own pre-registration on a fresh labelled set; tuning the threshold on this set would be post hoc. The pipeline's existing `facet_unanswered` picker stays (0.913 pick on the same set). clef-flash is close on answerability (fails on recall only); a larger or newer decision model would need its own pre-registered run.
