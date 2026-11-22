@@ -85,3 +85,22 @@ Rule tested: a rate in a kept quote ("<number> <unit> per <unit>", units convert
 * The coverage probe has 23 parts, 9 of them from one folder (h25).
 * The overview replay measures the pool, which is an upper bound: the writer uses two to four of its sentences.
 * Reports that pass grounding and the scorecard can still carry a wrong source figure. Only reading the cited figures against other sources caught it here.
+
+## 8. Comparison-pair probe (W4, 2026-11-22)
+
+Question: none of 36 graded compiled reports for the comparison queries c2 (semaglutide vs naltrexone), c3 (Iceland vs Ireland after 2008)
+and c4 (sugar tax, Mexico vs UK) makes the asked comparison. Is that the evidence (no comparable figures retrieved) or the writer?
+Plan, rubric and results: `eval/writer_defects/PLAN_W4.md` in the repo (three EGM reviews, frozen before labelling).
+
+* Step A, offline, 478 quotes of the 18 saved evidence sets labelled blind for comparable pairs (same sub-measure, period, form on both sides):
+  c3 5/6 sets (writer gap), c2 0/6, c4 0/6 (retrieval gap). The c3 pairs are all one unemployment peak (Iceland 10.3% in 2009 against
+  Ireland 16.1% or 15.1% in 2012): only 2 distinct pairs, below the 20-case floor, so the writer probe did not run. In 2 sets the pair
+  reached one model call and the report still made no comparison; in 3 it never reached one call.
+* B-retrieval, 8 live runs (ornith-1.5:9b), saved planner questions against hand-written questions naming side, sub-measure and period:
+  no comparable pair in any set of either arm (bar failed for both queries). c2's targeted questions found both halves (naltrexone -4.7
+  points in % heavy drinking days, semaglutide -13.7 points) but in different runs; c4 found no UK consumption change attributed to the
+  levy in either arm, in Spanish.
+* Reading: the comparison is lost mostly upstream. Planner changes would not fix it (the planner already asks one same-measure question per
+  side); the next levers are the search language for a foreign-country side, and a writer step only once pairs exist.
+* Also found: the "no like-for-like comparison was verified" line counts any sentence citing two facets as a comparison, so it printed in 1
+  of 18 reports while grading found 0 comparisons.
