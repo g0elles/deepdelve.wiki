@@ -159,7 +159,7 @@ tracked in `session_status/CURRENT.md` until the next wiki pass picks it up.
 - **Verification of the 2026-10-01 low-effort A/B (done): the writer now converges** (ec688b7), both runs ended "unverified" on
   two checker false positives (spaced thousands `EUR 400 000`, resolved `[N]` not counted as a citation), fixed in 3ccd679 and
   re-verified offline only. Still open: a live rerun to confirm a clean verified run, the baseline arm of the A/B on current code,
-  the `settings.thinking_effort` decision for `orchestrator.py:766`, and the `cross_source_contradiction` "5 %" vs "3%" flag.
+  the `settings.thinking_effort` decision for `orchestrator.py:766`, and the `cross_source_contradiction` "5 %" vs "3%" flag (moot: check retired 2026-11-22, see below).
 - **Pipeline planner facet cap (d5d338b):** when entities x measures exceed 6 facets the planner prompt now asks for one facet per
   entity covering every measure (h25 dropped fertility rate for all three countries). Prompt-only, replayed 5x on h25 (4/5), NOT
   re-run end to end on h19-h27.
@@ -268,6 +268,11 @@ tracked in `session_status/CURRENT.md` until the next wiki pass picks it up.
   (guidelines A.7.1/A.8: "place of birth can only be one place", "Multiple citizenships can exist"), and its own contradictions (0.52%, n=5) are
   attributed to entity-resolution errors or inconsistent pages. Not addressed: nearest-figure pairing still has no ownership limit for
   non-year figures, no corroboration exemption, and the verdict surfaces only hits[0].
+  **Retired 2026-11-22** (completion check in every writer mode, and the compiled writer's "Where sources differ" section): on 54 saved
+  reports (36 compiled, 18 agent-mode audit) the detector produced 29 hits before the W3 rules and 18 after, all blind-labelled junk, 0 real.
+  The 18 left were metric names as subjects ("unemployment rate" across Ireland and Iceland) and real entities paired with different
+  quantities (an IMF bailout total vs one tranche), so a subject rule cannot separate them: the attribute differs, not the subject.
+  `utils/grounding.py:cross_source_hits` stays as an offline detector (eval/writer_defects/PLAN_W5.md in the repo).
   Why that smoke run took 51+ min (Ollama journal, 57 requests): 48.2 min generating vs 1.6 min prompt eval; 5 requests hit the 12000-token
   `max_generation_tokens` cap (3.5-4 min each, 18.4 min) and 13 more made 3k-12k tokens for ~1.3k-token documents, i.e. mostly hidden
   reasoning. Raw `/api/chat` probe on deepdelve-gpt-oss (n=1 per setting): `think:false` (what `orchestrator.py:766` sends for

@@ -206,7 +206,7 @@ called from `run_completion_check` in the same sequence as every shared-tuple di
 5. Does this run's own remedy require research (delegate_tasks/web_search/fetch_url_to_workspace)
    that an evidence-only run (§2's "Evidence-only runs") structurally cannot satisfy? →
    `evidence_only_skip=True` on the spec.
-6. **Add a row to `test_structural_checks.py`'s verdict matrix** (`matrix = [...]`, search for
+6. **Add a row to the verdict matrix in `tests/test_completion_verdict_matrix.py`** (`matrix = [...]`, search for
    `_row_name, _delegated, _files, _expected, _phrase`) — this is a project rule (see `CLAUDE.md`),
    not optional. It exists specifically because two identical-looking `elif` bugs (bd307f4, run 13)
    silently merged branches before this file existed. A new bespoke dispatch function (not just a
@@ -755,6 +755,7 @@ it.
 | Adding... | Check these |
 |---|---|
 | A new completion-check problem | §1's four-tuple checklist + verdict-matrix test row |
+| Retiring a completion check | Delete its `_check_spec` row (every routing set derives from `_CHECK_SPECS`) and the check function; keep its designed case as a verdict-matrix row expecting `None`; update offline replays that call it (`eval/writer_ab/skeleton_replay.py`, `eval/audit_runs/replay_checks.py`) and any code that existed only to pre-clear it. Old problem names in carried-over `completion_check_attempts` (`--resume-run`) are harmless: they are compared by equality/membership only, never looked up. First case: `cross_source_contradiction`, 2026-11-22. |
 | A new sub-agent dispatch inside the completion loop | Route it through `artifact_salvage._dispatch_task_retrying_transient_json_error` (or at least `_dispatch_bounded`; never call `dispatch_task` directly): the wrapper is what applies the HARD `max_run_minutes` cap (`run_deadline_ctx`, `RunBudgetExhausted`) and records `dispatch_timings`. A dispatch that bypasses it can overrun the wall clock and is invisible to the timing data. |
 | A prompt-only wording rule the model keeps breaking (e.g. no mention of `findings.md` in the report) | Back it with a check, not more prompt text: `check_report_meta_language` (`completion_checks_structural.py`) is the template, one `_check_spec` row, builder_fixable, plus a matrix row. Prompt rule alone failed in 2 consecutive live runs (2026-10-22/23). |
 | A fix that a Builder rewrite for a DIFFERENT problem could silently undo (a disclosure, a required section) | §2 "Builder fixes do not stick": add it to `_standing_requirements` (`completion.py`) so every Builder instruction restates it, and give its check an escalation that does not depend on the Builder (see `_append_harness_gap_section`). Rewrites only carry the CURRENT problem's `verdict.inject`. |
