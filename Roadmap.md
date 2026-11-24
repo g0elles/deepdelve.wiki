@@ -1,12 +1,44 @@
 # DeepDelve Roadmap
 
-Status as of 2026-08-20.
+Status as of 2026-11-23.
 
 
 This file is organized into: a standing methodology section (applies to all future model
 verdicts), then History (investigation narrative — informational, not a task list), Completed
 (shipped fixes/features), Pending (not started), Rejected (evaluated and discarded), and
 Stretch (deferred/optional work, currently all fine-tuning).
+
+## Current obstacles (gap analysis, 2026-11-23)
+
+Compared against the [Whitepaper](Whitepaper), which describes the free-form agent era. Since then the stage-graph pipeline (code-driven
+search, fetch and quote selection) and the compiled writer (code renders quotes, figures and citations; the model writes only short
+verified sentences) moved the risky steps out of the model.
+
+| Whitepaper challenge | Status now |
+|---|---|
+| Citation fabrication by small local models | Largely solved on the pipeline path: 0 figures absent from saved sources in all 36 reports of the W8b A/B |
+| Narrating instead of acting or writing | Mostly bypassed: retrieval and report assembly are code; few model calls remain |
+| Prompt rules do not hold, enforce in code | Still true; now the design principle |
+| Verification mechanisms fail in their own ways | Still real: the cross-source check produced 47 hits, 0 real, and was retired (W5) |
+| Grounded but incomplete reports | **Main obstacle now** |
+| Single-run verdicts, no variance | **Second main obstacle**: run-to-run noise exceeds the effects tested |
+| Verification overhead unquantified | Still open; latency failed the W8b scholarly-search A/B |
+| No small base model worth fine-tuning | Unchanged, parked |
+
+Open obstacles, in priority order:
+1. **Comparisons missing.** Most queries ask for a comparison; reports rarely make one. Usually one side's evidence was never found
+   (W4 retrieval probe: 0 comparable pairs in either arm); when both sides were found the writer still did not compare (c3).
+2. **Retrieval gaps.** Evidence not searched for (second country, foreign-language figures) or fetched and wrongly filtered out (W6, W7
+   bugs fixed 2026-11-22). Scholarly search added no clear gain (W8b, reverted).
+3. **Measurement noise.** Two identical runs of a frozen plan differed by 6 peer-reviewed papers; W4, W8 and W8b all ended fail or
+   inconclusive partly because of it. Each A/B costs GPU hours.
+4. **Grounded but wrong.** Verbatim figures for the wrong period or scope; conflicting figures within one report go unflagged.
+5. **Nothing ships.** The pipeline lives on a side branch since 2026-09; default model, integration shape with the agent and the merge
+   to main are undecided. The Whitepaper still describes the old architecture.
+6. **Human labelling bottleneck.** Answerability labels and writer A/B labelling are waiting on labelling time.
+
+Proposed order: (1) a fixed evaluation set with verified reference answers, part-level grading and several runs per arm, so changes can
+be proven; (2) comparison-aware retrieval (same measure searched for each side); (3) shipping decision and a new whitepaper.
 
 ## Model Evaluation Standard
 
