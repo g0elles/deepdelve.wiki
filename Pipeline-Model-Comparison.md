@@ -55,7 +55,7 @@ The deciding information is semantic (volume overlaps congestion; days do not ov
 | Ornith writes fuller, better-covered reports but attaches figures to the wrong source number; gemma cites few sources and its repair loop does not converge | Writer redesign: code renders figures, quotes and citation numbers from the evidence table; the model writes only connectors and the evidence paragraph (hypotheses H1 to H4 in [The Writer Role](Literature-Review-Writer-Role)) | Next build, behind a flag; tested first on the ten keyed findings sets |
 | No reliable automatic dedupe of facets at 9B | No dedupe code. Test gemma4:12b and MiMo as planners on the 21 saved queries; offer plan review (`human_in_the_loop`) | Open |
 | Ornith fails in the free-form multi-agent loop | Do not use ornith for the free-form path until the delegation-field rejection is understood | Open |
-| Pipeline `--model` default still names gpt-oss and ignores the config | Make it read the configured model | Open |
+| Pipeline `--model` default still names gpt-oss and ignores the config | Make it read the configured model | Done, `be77ad1` (default is now `api.openai_model` from the config) |
 | One query per model is not a verdict | Run the three remaining queries (one Spanish) with the same driver, at least two runs per cell before any discard | Open |
 | gpt-oss is out as baseline; no replacement is proven | No change to shipped defaults until the writer A/B passes and the user approves | Rule in force |
 

@@ -51,7 +51,7 @@ Change all of these together, then update the changelog below.
 |---|---|
 | `src/tools/config_template.yaml`, `api.openai_model` and the comment above it | The shipped default |
 | `README.md`, "Default model" and "Model choice" paragraphs, plus the `ollama create` instructions | User-facing statement of the default |
-| `src/pipeline/run.py`, the `--model` default of the evidence stage | Hardcoded copy that does not read the config; should be made to read the configured model |
+| `src/pipeline/run.py`, the `--model` default of the evidence stage | No model name of its own: when `--model` is omitted it reads `api.openai_model` from the config (since `be77ad1`, 2026-10-26) |
 | `~/.deepdelve/config.yaml` | The maintainer's live config (not versioned) |
 | `eval/*.yaml` candidate configs | Per-candidate settings; these name candidates on purpose |
 
