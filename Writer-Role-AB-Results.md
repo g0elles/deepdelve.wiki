@@ -41,6 +41,15 @@ No default changes. Stage 2 (the winning arm inside the real loop on three to fo
 
 One labeller, not blind to arm in effect (format visible), and A3b and A4b were designed after seeing seed 0 of A3 and A4; their seed 1 labels are the only fresh data. Compiled arms are near-deterministic at temperature 0 across seeds, so extra seeds add little for them and mostly test the baseline. The coverage proxy counts keyed numbers only. The ten findings are one per answer from single papers, easier than the evidence the real pipeline produces (many sources, duplicates, poisoned quotes), so a pass here says the compiled writer does not add defects on clean input, not that it holds on real evidence. Defect labels are in the local `eval/writer_ab/out/` directory (not committed; reports quote paper text).
 
+## 5b. Review findings (2026-11-24, whitepaper panel, verified against the label files)
+
+These weaken how the ornith result may be stated. The registered decision in section 4 is unchanged.
+
+- **Baseline mismatch, cause unknown.** ornith's A0 baseline here is 24.9% (69 of 277 units, seed 0). In the comprehension diagnostic the same model, findings sets, Builder prompt, script, temperature, context and thinking setting gave 10.9% (30 of 274). Unit counts agree (the corrected sentence rule gives the same counts on ornith's reports). Only the seed (42 vs 0) and the labelling session differ. Until that is resolved, "ornith improved most" and the size of the gain against its baseline are not established.
+- **Headline contrast crosses labelling sessions.** A3b and A4b were labelled in separate packet sets from A0. The registered same-session A3 and A4 rates (12.5%, 9.3%) are the cleaner writer comparison.
+- **Pooled intervals count duplicates.** Seed-1 reports identical to seed 0 inherited the seed-0 label: 9 of 10 A3b and 4 of 10 A4b reports are byte-identical, so A3b's interval rests on about 11 distinct reports, not 20. Units are also nested in 10 reports, so unit-level Wilson intervals are too narrow.
+- **Post-hoc and not blind to arm.** A3b and A4b were designed after seeing seed 0 and scored partly on it; the arm is visible through format. All labels are LLM labels; full manual labelling is planned.
+
 ## 6. Changelog
 
 * 2026-10-26: stage 1 run, seed 0 labelled for 100 reports; overview fix; A3b and A4b labelled for seeds 0 and 1; gemma baseline pooled over seeds 0 and 1.
