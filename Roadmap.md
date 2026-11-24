@@ -19,7 +19,7 @@ verified sentences) moved the risky steps out of the model.
 | Citation fabrication by small local models | Largely solved on the pipeline path: 0 figures absent from saved sources in all 36 reports of the W8b A/B |
 | Narrating instead of acting or writing | Mostly bypassed: retrieval and report assembly are code; few model calls remain |
 | Prompt rules do not hold, enforce in code | Still true; now the design principle |
-| Verification mechanisms fail in their own ways | Still real: the cross-source check produced 47 hits, 0 real, and was retired (W5) |
+| Verification mechanisms fail in their own ways | Still real: the cross-source check fired 29 times on 54 saved reports (18 after tightening), all junk on blind labelling, and was retired (W5) |
 | Grounded but incomplete reports | **Main obstacle now** |
 | Single-run verdicts, no variance | **Second main obstacle**: run-to-run noise exceeds the effects tested |
 | Verification overhead unquantified | Still open; latency failed the W8b scholarly-search A/B |
