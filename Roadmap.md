@@ -35,7 +35,7 @@ Open obstacles, in priority order:
 4. **Grounded but wrong.** Verbatim figures for the wrong period or scope; conflicting figures within one report go unflagged.
 5. **Nothing ships.** The pipeline lives on a side branch since 2026-09; default model, integration shape with the agent and the merge
    to main are undecided. The Whitepaper still describes the old architecture.
-6. **Pre-registration is only partly verifiable.** Git shows the frozen plan committed before its result for W8b and for W4's
+6. **Pre-registration is only partly verifiable.** Git shows the frozen plan committed before its result for W8, W8b and W4's
    Amendment 1 only; W4 Step A and W7 plans entered git with their labels or result (hashes recorded in the gitignored notes).
    From now on, commit each frozen plan before running or labelling.
 7. **Human labelling bottleneck.** Answerability labels and writer A/B labelling are waiting on labelling time.
