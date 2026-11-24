@@ -104,3 +104,18 @@ Plan, rubric and results: `eval/writer_defects/PLAN_W4.md` in the repo (three EG
   side); the next levers are the search language for a foreign-country side, and a writer step only once pairs exist.
 * Also found: the "no like-for-like comparison was verified" line counts any sentence citing two facets as a comparison, so it printed in 1
   of 18 reports while grading found 0 comparisons.
+
+## 9. Scholarly search in the pipeline (W8, W8b, 2026-11-22/23)
+* Change tested: one Europe PMC search per facet in the pipeline's first round (OpenAlex as fallback), with abstracts or open-access full
+  text kept as sources, and a paper found by both scholarly and web search kept once.
+* First A/B (3 queries, 2 pairs): failed. The share-of-URLs metric counted the same paper twice (DOI link vs publisher link) and could not
+  separate the effect from planner variance. Fixed the duplicate and redesigned the test.
+* Second A/B (8 queries, 2 pairs each, planner frozen per pair, 2 A/A noise pairs, 36 runs, bar frozen before any run): **FAIL**.
+  * Distinct peer-reviewed papers: ON ahead in 9 of 10 untied pairs (sign test p = 0.011), median +2, but two OFF runs of the same frozen
+    plan differed by 6, so the gain is within run noise.
+  * Pipeline time: median +84 s ON (limit +60 s). Cause measured offline: Europe PMC full-text requests often take 12-25 s and then return
+    nothing usable.
+  * No harm: 0 figures missing from saved sources, no scholarly source cited on the two non-academic guard queries.
+* Outcome: reverted. A later attempt would fetch full text alongside the web fetch with a short timeout, once per paper, and needs more pairs
+  to beat the noise floor.
+* Kept from this batch (W9): the compiled writer honours `--style academic` (numbered markers, list headed References).
