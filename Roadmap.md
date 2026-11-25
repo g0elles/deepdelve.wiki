@@ -10,7 +10,7 @@ Stretch (deferred/optional work, currently all fine-tuning).
 
 ## Current obstacles (gap analysis, 2026-11-23)
 
-Compared against the [Whitepaper](Whitepaper), which describes the free-form agent era. Since then the stage-graph pipeline (code-driven
+Compared against the era-1 whitepaper ([Whitepaper-2026-08](Whitepaper-2026-08)), which describes the free-form agent era. Since then the stage-graph pipeline (code-driven
 search, fetch and quote selection) and the compiled writer (code renders quotes, figures and citations; the model writes only short
 verified sentences) moved the risky steps out of the model.
 
@@ -34,7 +34,7 @@ Open obstacles, in priority order:
    inconclusive partly because of it. Each A/B costs GPU hours.
 4. **Grounded but wrong.** Verbatim figures for the wrong period or scope; conflicting figures within one report go unflagged.
 5. **Nothing ships.** The pipeline lives on a side branch since 2026-09; default model, integration shape with the agent and the merge
-   to main are undecided. The Whitepaper still describes the old architecture.
+   to main are undecided. A new Whitepaper (2026-11-24) describes the current architecture.
 6. **Pre-registration is only partly verifiable.** Git shows the frozen plan committed before its result for W8, W8b and W4's
    Amendment 1 only; W4 Step A and W7 plans entered git with their labels or result (hashes recorded in the gitignored notes).
    From now on, commit each frozen plan before running or labelling.

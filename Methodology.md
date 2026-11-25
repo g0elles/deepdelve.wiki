@@ -229,7 +229,7 @@ concrete, scoped-but-not-yet-executed next step, not a claim that everything els
 Unlike §§3.1-3.7, this mechanism was not built in response to a live production failure this
 project's own runs produced, it's the one deliberate exception to this document's own framing. It
 was scoped 2026-08-22 during the project's own citation-verification pass on this very document (see
-`the Whitepaper page`'s citation fixes the same day), where a real gap became visible by hand: the existing
+`the Whitepaper page` (now [Whitepaper-2026-08](Whitepaper-2026-08))'s citation fixes the same day), where a real gap became visible by hand: the existing
 grounding checks (§3.1) verify that an academic `(Author, Year)` citation resolves to a URL that was
 actually fetched, but never that the citation's underlying identity, its claimed author and year,
 corresponds to a real paper at all. A citation can pass every existing check (real URL, real fetch,

@@ -5,6 +5,7 @@
 * [Methodology](Methodology)
 * [Roadmap](Roadmap)
 * [Whitepaper](Whitepaper)
+* [Whitepaper (2026-08, era 1)](Whitepaper-2026-08)
 
 **History**
 * [Changelog](Changelog)

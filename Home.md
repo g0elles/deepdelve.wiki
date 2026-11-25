@@ -10,7 +10,7 @@ below.
 * **[Architecture](Architecture)**: how the completion-check and writer-dispatch engine works. Read before touching `src/engine/completion.py`, resume, or `RunState.data`. This used to be `ARCHITECTURE.md`.
 * **[Methodology](Methodology)**: why the verification layer is built the way it is, and what is novel about it. This used to be `METHODOLOGY.md`.
 * **[Roadmap](Roadmap)**: what is done, what is open, and the incident history. This used to be `ROADMAP.md`.
-* **[Whitepaper](Whitepaper)**: lessons from building and evaluating DeepDelve. This used to be `WHITEPAPER.md`.
+* **[Whitepaper](Whitepaper)**: attribution by construction, what the stage-graph pipeline and compiled writer fixed and what they did not (2026-11). The era-1 whitepaper is archived as [Whitepaper-2026-08](Whitepaper-2026-08).
 
 ## History
 

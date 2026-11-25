@@ -1,634 +1,490 @@
-# Engineering Reliable Local LLM Agents: Lessons from Building and Evaluating DeepDelve
+# DeepDelve: Attribution by Construction in a Local Deep Research Agent
+
+### What it fixed and what it did not: an engineering case study
 
 **Gabri Elles**
 *DeepDelve project, [github.com/g0elles/deepdelve](https://github.com/g0elles/deepdelve)*
 
-## Purpose and Scope
+## Abstract
 
-This document is an engineering case study, not a claim of research novelty. It consolidates what
-was learned building DeepDelve, a local-first, multi-agent research assistant, through a documented
-history of live failures, model evaluation, infrastructure debugging, and fine-tuning experiments.
-The individual techniques described here mostly have precedent elsewhere; `the Methodology page`'s own
-novelty assessment addresses that in full (see References), and this document does not repeat it in
-detail by design. The value of the project is in what building a working
-system against real hardware and model constraints actually required, and in the discipline of
-tracing every observed failure to its true layer, model, inference server, tool parser, chat
-template, orchestration, or verification, before drawing a conclusion from it. Every specific number,
-verdict, or incident cited below was checked directly against this project's own primary sources
-(its Git history, `the Roadmap page`, `the Methodology page`, and its GitHub Wiki's Changelog and Model-Bakeoff
-pages) rather than against a summary of them.
+A research agent has no test oracle: its errors reach the reader as confident, cited prose. This case study reports how DeepDelve, an open-source deep research agent running every model on one 16 GB consumer GPU, moved from checking small-model output to taking risky steps away from the model. An audit of ten reports from its first, free-form multi-agent design found 99 defects, 21 of them severe, with at least one severe defect in every report, and its deterministic checks flagged none of the severe ones. A diagnostic across 13 local model setups found none of the 12 graded for reading failing a pre-set reading bar, and none shown below a pre-set writing bar. The second design therefore made search, fetch and quote ranking code, and added a compiled writer: code renders verbatim quotes and source numbers, and the model writes only short sentences that lexical rules check against the quotes they cite. Reports did not become complete. None of 36 graded compiled reports made a requested comparison; in two of the three queries, no evidence set held comparable figures for both sides. Across 48 script-checked live runs of one model on eight queries, no compiled report held a figure absent from the saved sources, a property that verbatim evidence and the writer's rules guarantee jointly for multi-digit figures, with no control arm. On controlled input, one model's registered compiled arms gave 12.5% and 9.3% defective model-written sentences against 24.9% for its shipped writer in the same labelling session, and variants designed after a first look at the data gave 4.4 to 5.0%, below the 15.4% threshold. Its baseline was 10.9% in an earlier session, so the gain's size is not established; a second model showed no clear gain. All labels are LLM labels with user spot-checks; full manual labelling comes later. Completeness and measurement are the open problems.
 
-## 1. The Problem
+**Keywords:** deep research agents; attribution; citation grounding; small language models; local inference; pre-specified decision rules
 
-A coding agent asked to fix a bug has a built-in oracle: run the test suite, and it either passes or
-it doesn't. A research agent asked an open-ended question, to explain the causes of a historical
-event or synthesize the state of a technical field, has no equivalent. There is no test to run
-against a claim about the fall of the Roman Empire. The only available signal is whether the agent's
-own process was sound: whether every citation resolves to something it actually fetched, whether its
-claims are supported by what it read, whether it addressed the whole question rather than a fraction
-of it. By the time any of these checks fails, the error is already synthesized into prose that reads
-as confident and complete.
+## 1. Introduction
 
-Most published deep-research architectures address this by assuming a frontier-class generator, or
-by treating reliability as a property of training rather than something the runtime enforces. GPT
-Researcher, Stanford STORM, `dzhng/deep-research`, Tongyi DeepResearch, CrewAI, AutoGen/AG2,
-CAMEL-AI, LangGraph's Corrective RAG pattern, and the published deep-research systems from Perplexity
-and OpenAI were all built around, or evaluated against, capable hosted models. None targets the
-regime this project operates in: a roughly 20B-parameter model, served locally on a single consumer
-GPU with a 16-17GB VRAM budget, performing open-ended multi-hop research with no fallback to a larger
-model mid-run.
+A coding agent asked to fix a bug has a built-in oracle in its test suite, while a research agent asked an open-ended question has none, so by the time a process check fails the error is already written into prose that reads as confident and complete [1]. DeepDelve is an open-source deep research agent built for that problem under a hard constraint: every model runs locally on one consumer GPU. This paper reports what the project learned about making such an agent's reports trustworthy, and what it has not yet solved.
 
-This is a particularly consequential regime, not a uniquely broken one. DeepDelve's own hosted-model
-comparisons (Section 5.4) found that a much larger, considerably more expensive hosted model, DeepSeek
-V4, can exhibit the identical citation-fabrication failure the local baseline exhibits, sometimes
-worse. The claim this document defends is narrower and more defensible than "only small local models
-have this problem": in the sub-30B local regime specifically, the problem is sharper and more
-frequent, and there is no larger fallback model to reach for when it appears.
+Citation quality is weak even at large scale. In the ALCE benchmark, the strongest systems lacked complete citation support about half the time on ELI5, and writing first and citing afterwards gave citation recall 47 percent lower than the vanilla method on ASQA [2]. Small open models were worse: on ASQA, vanilla citation recall ranged from 6 to 51 percent for prompted 7 to 13B models, against about 63 percent for 70B models and 73.6 for ChatGPT [2]. Deployed systems show the same weakness. Rao, Wong and Callison-Burch found 3 to 13 percent of cited URLs hallucinated and 5 to 18 percent non-resolving across more than 220,000 URLs, with deep research agents at 10.7 percent hallucinated against 4.8 percent for search-augmented models, and they state these rates as lower bounds [3]. Zhan et al. found that no one of six mostly proprietary deep research agents was lowest on every hallucination metric, on queries chosen as the most hallucination-prone [4]. If well-resourced systems still cite poorly, a small local model cannot be trusted to cite well by instruction alone.
 
-## 2. DeepDelve Architecture
+The regime studied here is a single 16 GB consumer GPU with no fallback to a larger model during a run [1], [5]. Models above about 12B dense parameters are too slow on this card to be practical [6], so the usable models sit at the low end of the citation-quality curve above.
 
-DeepDelve runs entirely against local, OpenAI-compatible model servers, defaulting to Ollama, with
-`gpt-oss:20b` as the current validated baseline on a single 16-17GB-VRAM-class GPU. No component of
-the architecture assumes access to a larger or hosted model at any point during a run.
+The project went through two eras. In the first, a free-form multi-agent system was made more reliable by removing capabilities from roles and by a growing bank of deterministic checks [1]. A measured diagnosis then showed that the checks were missing the defects that mattered and that, for the defects the audit could see, they arose in writing [7], [5]. In the second era, the project moved evidence selection and citation out of the model: code now chooses and locates verbatim quotes and owns every source number, and the model writes only short sentences that lexical rules check against the quotes they cite [8].
 
-The system is a typed, three-tier delegation hierarchy. A Planner agent plans in bounded, named slots
-rather than an open-ended task list, delegates work to specialist agents, and adaptively replans when
-results reveal gaps or contradictions. Two Tier-2 specialists, WebSearcher and AcademicSearcher,
-conduct search and retrieval. Two Tier-3 leaf specialists, DocumentAnalyzer and DataAnalyzer, read and
-extract from already-downloaded material; DataAnalyzer alone holds the tool for extracting structured
-data such as tables and code. Two additional roles, FindingsWriter and Builder, are never dispatched
-by the Planner. They are dispatched directly by the completion-check system described in Section 8,
-in a fresh context, once the Planner's delegation phase has produced sufficient material.
-FindingsWriter assembles `findings.md` from the run's structured, already-verified results; Builder
-writes the final report from `findings.md`. Each output receives an independent review pass from a
-separately instantiated PeerReviewer agent, with one corrective re-dispatch permitted if the review
-flags a problem.
+The thesis is bounded by what was measured. Verbatim pipeline evidence and the compiled writer together produced reports with no figure absent from the saved sources in every measured live run, a property the design guarantees for multi-digit figures in model sentences. On controlled input, the compiled writer lowered one model's defect rate against a baseline labelled in the same session, by an amount not yet established. It did not make reports complete. Missing comparisons, dropped request parts and grounded but wrong figures remain. The comparison failure lies in retrieval in two of three queries, and in the third in how the writer groups evidence (Section 6.4). Run-to-run noise now limits what the current test design can resolve.
 
-Tool access is deliberately withheld from each parent role so that it cannot short-circuit the chain
-it is meant to delegate through. The Planner has no file-writing tool: it cannot produce
-`findings.md` or the final report itself under any circumstance. This is the first instance of a
-pattern that recurs throughout the system: rather than instruct a role not to do something, remove
-its ability to do it.
+The contribution is a disciplined combination of known techniques, not a new technique [9]. Its regime is prompted 9 to 12B models on one consumer GPU. The evidence-first attribution methods read for this project (Attribute First, SEMQA, GenerationPrograms) report prompted results only for frontier or 70B models and tested only fine-tuned variants at small scale [10]; ALCE's prompted 7 to 13B results above are the motivation for applying them here. No wider literature search was run for this paper. The contribution has four parts: (a) a defect audit and a reading versus writing diagnostic on local models; (b) a compiled writer in which code owns quotes and source numbers; (c) an evaluation record, with decision rules fixed in advance for most experiments, that includes failed and inconclusive results; and (d) a gap analysis against the first era's open challenges.
 
-This architecture also addresses a context-management problem specific to a Planner whose
-conversation grows monotonically across a run, since the underlying agent framework performs no
-compaction. Before the fresh-context FindingsWriter/Builder pattern was introduced, every
-completion-check retry meant re-showing the Planner its own prior rejected drafts inside its own
-growing conversation, a pattern we term context poisoning: attention degrading on a long,
-self-referential history well before any hard token limit is reached. Dispatching a fresh-context
-writer role directly, instead of feeding the retry back through the Planner's conversation, avoids
-this.
+## 2. Setting
 
-## 3. The Development Method
+### 2.1 Hardware and serving
 
-DeepDelve's architecture is not the output of an upfront design; it is the accumulated result of a
-specific investigative loop, repeated dozens of times across the project's history:
+All second-era results come from one consumer GPU and one serving stack. The card is an RX 9060 XT [6] with 16 GB of memory, running one model at a time [5]. Models are served by Ollama through its native `/api/chat` endpoint; records through 2026-10-26 state version 0.40.9 [11]. Under point 7 of the project's Model Evaluation Standard (Section 2.3), a dense model above about 12B parameters is discarded on throughput alone: gemma4:12b measured 32.2 tokens per second, devstral:24b 18.4 to 19.0 and mistral-small3.2:24b 19.3, against 62.7 for gpt-oss:20b (MXFP4 quantization) and 86.2 for nemotron-3-nano (a hybrid architecture). The active parameter count of a local mixture-of-experts model does not reduce its memory cost, since every expert stays resident [6].
 
-```
-Observed behavior (a run fails, or produces a suspicious artifact)
-        v
-Hypothesis: is this the model, the runtime, the parser, the orchestration, or this project's own code?
-        v
-Isolate one variable at a time and re-run
-        v
-Root cause identified, at the actual layer responsible
-        v
-Fix applied at that layer, or the model is discarded/blocked with the layer named explicitly
-        v
-Regression test added, or a standing methodology rule updated
-```
+### 2.2 Models
 
-Two disciplines make this loop trustworthy rather than a series of one-off patches. First, a fix is
-not treated as done until it is replayed against the actual historical run state that first exposed
-the bug, not just a fresh synthetic test case, confirming the fix would have caught the real incident
-and not merely a tidy approximation of it. Second, a "this model doesn't work" verdict is never
-accepted from a single bad run without first checking whether the failure belongs to the model at
-all; Section 6's Model Evaluation Standard exists specifically because this project caught itself
-skipping that check twice.
+Table 1 lists the models. gpt-oss:20b was the first-era default and baseline. On 2026-10-25 it was ruled out as baseline because of hidden reasoning cost, no true off switch and high run-to-run variance, and no replacement has been designated [11]. The second-era tests used ornith-1.5:9b and gemma4:12b, which the Default Model page lists as the two leading candidates [11]. Roadmap point 7 records gemma4:12b as disqualified on throughput [6], and no source reconciles the two records, so its results below are those of a second test model, not of a default candidate. It was kept because the project's probe rule asks for the default model plus at least one other, and with no default designated the two listed candidates fill that role, as the W4 plan states [12]. Thinking controls were raw-tested per model, because a flag's name is not evidence of its effect: a boolean false sends gpt-oss no reasoning instruction, so it runs at its default level [5], and its levels are named in the model card [13].
 
-## 4. Model Evaluation as a Full-Pipeline Problem
+**Table 1.** Models reported in this paper. Size and served name as recorded.
 
-Twenty-one model candidates were evaluated against DeepDelve's real multi-agent pipeline, not against
-an isolated tool-call smoke test. `gpt-oss:20b` remains the only candidate with a full pass on both
-of the project's live benchmarks. This scale of evaluation is itself one of the project's more
-transferable outputs: it demonstrates, empirically and repeatedly, that a model's advertised
-tool-calling capability is not equivalent to reliable tool use inside a real multi-agent workload.
-
-A model can fail at any of several distinct layers, each of which looks identical from the outside
-("the run didn't work") but requires a completely different fix:
-
-```
-Model capability
-        v
-Tool-call syntax capability
-        v
-Tool-parser compatibility (Ollama, llama.cpp, vLLM each parse differently)
-        v
-Chat-template compatibility
-        v
-Reasoning-mode compatibility (does a "disable thinking" flag actually disable it?)
-        v
-Agent-prompt compatibility (does the model behave the same under a real, longer system prompt?)
-        v
-Workflow reliability (does it converge across multi-turn retries, not just one isolated call?)
-        v
-Research quality
-        v
-Synthesis quality (can it convert research into a written artifact?)
-        v
-Verified, grounded final artifact
-```
-
-A model can clear several of these layers and still fail at one further down. `Falcon3-10B-Instruct`
-has real, TII-confirmed tool-calling capability but is only ~33% reliable in practice, traced to a
-known Ollama bug where a tool-name mismatch produces a silent empty response instead of an error, a
-parser-layer failure, not a capability failure. `hermes3:8b` passes an isolated smoke test cleanly but
-fabricates fictional system-error text once placed under DeepDelve's real, longer prompt, an
-agent-prompt-layer failure invisible to the smoke test. Ornith-1.0-9B (Section 5.3) clears every layer
-through research quality and fails only at the very last one, converting genuine research into a
-written artifact.
-
-A large share of the disqualified candidates failed specifically on narrating a tool call instead of
-invoking it, rather than on any other failure mode: `granite3.1-dense:8b` and `phi4-mini:3.8b`
-narrate tool calls as literal text despite claiming support; `Phi-4` 14B (community tool tag) made
-zero real tool calls across nine attempts, fully deterministic narration; `mistral:7b-instruct`
-narrates its delegation call as markdown instead of invoking the tool; `Bonsai 8B` and MiniCPM5 1B
-skip the relevant tool entirely in writer/delegation roles; `llama3-groq-tool-use:8b` was rejected at
-the schema stage entirely. A separate cluster failed on the `thin_coverage` non-convergence pattern, a
-research-then-stall loop repeating a canned "scope is complete" response instead of acting on a
-corrective nudge (`qwen3:4b`, `qwen3:8b`, `mistral-nemo:12b`), which later became the target of the
-project's first fine-tuning round (Section 7). The full candidate-by-candidate verdict table is the
-Model-Bakeoff wiki page cited in the References; it is not reproduced here in full, per this
-document's own principle of synthesizing rather than duplicating that record.
-
-## 5. Failure Isolation Across the Stack
-
-Two investigations illustrate the isolate-the-layer discipline in concrete detail: one that was
-mostly an infrastructure fix once isolated, and one that turned out to be a genuine, confirmed model
-failure even after every infrastructure confound was removed.
-
-### 5.1 The Qwen3 think-mode bug
-
-Several early Qwen3-family bake-off entries carry a dagger marker in the project's own verdict
-table, flagging that they were very likely scored with uncontrolled reasoning leaking into their
-actual output, not the clean output the score implied. Neither the OpenAI-compatible disable flag nor Ollama's own native `think: false`
-field reliably suppressed Qwen3's reasoning; native `think: false` was actively worse than doing
-nothing, dumping raw chain-of-thought directly into `message.content` with no separate field, while
-`think: true` correctly isolated it into its own channel. This was confirmed to be an Ollama serving
-bug rather than a model limitation, because the same model served through a real vLLM instance gave
-clean, unpolluted output. A second, lower-effort fix was found afterward: `api.backend: "ollama"`
-(the native `/api/chat` endpoint, rather than Ollama's OpenAI-compatibility layer) gives the same
-clean isolation without a full backend migration, live-verified on `gpt-oss:20b` and Ornith-1.0-9B.
-Only one already-disqualified candidate, `qwen3-4b-combined-v2-lora`, has so far been re-benchmarked
-through this clean path; every other Qwen3-family verdict from before this fix still stands on its
-original, likely-polluted score and is flagged as such rather than silently treated as settled.
-
-### 5.2 Llama 3.2 3B's array-argument corruption
-
-`llama3.2:3b` returns structured array arguments as JSON-encoded strings rather than real JSON
-arrays. The natural first hypothesis, an Ollama serving bug, was tested directly: the same corruption
-was confirmed independently on Ollama, `llama.cpp`, and vLLM. Because the failure reproduced across
-three independent serving stacks with different parsers and different templating, it was classified
-as model-side, not a specific known Ollama defect (`ollama/ollama#6155` was checked and ruled out as
-the cause), and the candidate was disqualified on that basis rather than left in limbo pending a
-serving-layer fix that would never actually resolve it.
-
-### 5.3 Ornith-1.0-9B: eliminating confounders before trusting a verdict
-
-Ornith-1.0-9B carried a long-standing inconclusive status because every earlier attempt to benchmark
-it had an independent, non-model confound: a chat-template bug, a native-backend corruption bug, and
-two separate DeepDelve bugs of its own. Rather than fold those confounds into a discard verdict, each
-was fixed first. A clean re-test on 2026-08-19 then did real research cleanly: 17 sources, 22
-findings, no corruption, no repetition loop. At the point where its delegation quota was exhausted,
-the Planner narrated its wrap-up as chat prose instead of calling the write tool, the same
-"narrate instead of write" failure class seen across most sub-14B candidates in this bake-off. A
-targeted follow-up A/B test on a different, related instance of this failure class ruled out one
-plausible prompt-structure explanation, a "deliberate before acting" prompt block, finding no
-difference in tool-call rate with the block present or stripped (`the Methodology page` §3.6); the pattern
-is treated here as a likely model capability limit rather than a known prompt artifact, though not
-every instance of it has been isolated this rigorously. Ornith
-is, on the strength of this clean run, the strongest research-quality candidate at this size the
-project has tested; its ceiling is not research capability, it is converting that research into a
-written artifact under completion pressure. The lesson generalizes: a model should not be classified
-until known infrastructure confounders have been eliminated, and research capability and synthesis
-capability are separable properties that must be measured separately.
-
-### 5.4 DeepSeek V4: a hosted, larger, more expensive model with the same failure
-
-DeepSeek V4 Flash and Pro were evaluated as hosted candidates across four runs. Two genuine harness
-bugs were found and fixed first: a gap in hosted thinking-mode control, and a guardrail starvation
-bug in the API server's own budget cutoff. Neither of these, once fixed, changed the outcome.
-DeepSeek re-fabricated the same citations on repeated re-runs, a reproducible model-level failure
-rather than an infrastructure artifact. Pro scored worse than Flash (0.0/1.0 versus 0.2/1.0 against
-the local `gpt-oss:20b` baseline's 0.7) despite costing roughly three times as much. It was not
-disqualified for tool-calling mechanics or for misunderstanding its own write permissions; both were
-clean or accurate. A separate cross-model hosted benchmark (DeepSeek V4 Pro, Nemotron Super 49B, and
-`gpt-oss-20b` via NVIDIA NIM) found none of the hosted candidates beat the local baseline: DeepSeek
-crashed on an uncaught 429, Nemotron made zero real delegation calls and fabricated citations, and
-the local `gpt-oss-20b` was the only clean pass, though a thin one, and even that pass was not
-spotless: a later audit (recorded only in the project's internal working notes, not the public wiki,
-and so not independently checkable by a reader the way most other claims in this document are) found
-its one real citation carried a wrong paper title that slipped past this project's own grounding
-check at the time, one input among the incidents that motivated building the NLI-entailment-based
-grounding check described elsewhere in this project's history. The scoped, defensible conclusion
-is not "larger models are worse." It is that in this specific workload, citation-grounded multi-agent
-research under a real delegation and verification harness, model size and hosting cost did not
-predict reliability, and the exact failure mode the local regime motivated this project to defend
-against also appears, unprompted, in a frontier-class hosted system.
-
-## 6. A Full-Stack Model Evaluation Standard
-
-Two real fairness gaps, found on a critical re-read of the project's own past verdicts rather than
-invented in the abstract, motivated a standing evaluation standard before any future verdict is
-treated as settled. First, a heterogeneous-role-tiering result (`gpt-oss:20b` paired with a small
-specialist model) was a foreseeable VRAM-thrashing outcome that should have been caught at design
-time, not just measured after the fact. Second, MiniCPM5-1B's own FINAL VERDICT run had swapped the
-Planner/Builder off `gpt-oss:20b` onto `mistral-nemo` to free VRAM, meaning the run never actually
-isolated MiniCPM5-1B as the one variable under test; part of what got blamed on MiniCPM5-1B was
-attributable to the swapped-in Builder instead. Neither gap was hidden, both were documented in their
-original entries, but neither was caught before being treated as a concluded verdict.
-
-The resulting standard requires, before any candidate is called discarded or adopted:
-
-1. Confirm the operating mode (think/nothink, tool-calling format, context length) actually reaches
-   the model via a raw API-level test, before running any full benchmark through it, never inferred
-   from vendor docs alone. This point exists because skipping it is exactly what let the Qwen3-family
-   think-mode passthrough bug (Section 5.1) go undetected until several models had already been
-   scored under it.
-2. Isolate the candidate as the only variable; every other pipeline role stays on the known-good
-   `gpt-oss:20b` baseline unless it is the role under test. A VRAM-forced swap elsewhere makes the run
-   informational only, never a clean verdict.
-3. State the serving backend and version alongside every verdict, since a "disqualified" model may
-   actually be a serving-layer bug; two independent Ollama bugs (the Qwen3 think-mode passthrough,
-   and a nested-array stringification bug affecting `mistral-nemo`, `llama3-groq-tool-use`, and
-   `llama3.2:3b`) were found exactly this way.
-4. A discard claim needs more than one run; a clean pass can stand on one.
-5. Keep a verdict changelog rather than silently overwriting a superseded entry.
-6. A candidate that cannot fit the project's real minimum operating context on this hardware
-   (~16K tokens) is discarded outright on hardware grounds, not proportionally rescaled to fit,
-   unless the ceiling is the model's own permanent architectural limit rather than a hardware-forced
-   squeeze, in which case it is tested at its true native ceiling instead.
-
-This standard is itself an engineering artifact worth naming directly: a project that evaluates
-models seriously needs a standing methodology for the evaluation process, not just a growing list of
-verdicts, because the verdicts themselves are only as trustworthy as the fairness of the process that
-produced them.
-
-## 7. Fine-Tuning Experiments
-
-DeepDelve did not only evaluate models; it attempted to modify one directly. A hardware feasibility
-smoke test (2026-07-14) confirmed real GRPO training runs end to end on the project's own RX 9060 XT
-(RDNA4, ROCm) after pinning `HIP_VISIBLE_DEVICES=0` to stop the trainer's device mapping from
-sharding across the discrete GPU and the integrated one.
-
-The first real training round targeted `thin_coverage` specifically, the research-then-stall pattern
-several bake-off candidates shared. A 348-line dataset combining five real extracted examples with
-synthetic scenarios generated by calling the project's own production `check_thin_coverage` function
-directly was used to LoRA-tune `Qwen/Qwen3-4B` (rank 16, ~73 minutes, stable at 15.79 of 17.1GB VRAM).
-Held-out evaluation showed real generalization: the base model passed 6 of 8 held-out prompts, the
-fine-tuned model 8 of 8, including sensible tool calls on three genuinely unseen topics. Deployed
-against the live benchmark that had originally exposed the failure, the targeted fix held completely:
-zero `thin_coverage` stalls recurred anywhere in the run. A different, untouched failure mode then
-dominated instead: 0 of 8 final citations were ever actually fetched, and the four correctly grounded
-findings that did exist in `findings.md` were dropped from the final report entirely in favor of the
-fabricated ones. Root-caused the same day: a finding-summary truncation step was silently slicing off
-the verification warning meant to prevent exactly this, since both affected findings measured exactly
-the truncation limit with the warning cut away. Fixed by reserving the warning's own length outside
-the truncation budget; a re-test improved real citation grounding from 0 of 8 to 3 of 9, with the
-remainder still fabricated specifically where the model had no real alternative source and cited a
-flagged URL anyway.
-
-A later, seven-dimension combined GRPO round (`qwen3-4b-combined-v2-lora`) improved the combined
-overall held-out score from 0.747 to 0.926, genuine generalization by the same held-out-prompt
-standard used above; the `citation_grounding` dimension specifically, the one tied most directly to
-hallucination risk, improved more modestly, from 0.615 to 0.781, and did not reach ceiling. Citation
-fabrication and writer-role convergence, dimensions the combined reward never targeted, remained
-broken at this model size even with reasoning output cleanly isolated, confirmed on a second, clean
-retest. The candidate was disqualified live.
-
-The standing lesson from both rounds together: fine-tuning one targeted behavior can fully resolve
-that behavior while leaving agent reliability, a genuinely multi-dimensional property, no more
-reliable overall, because the model's remaining failure modes were never part of the reward signal.
-This motivated a standing project rule: every new fine-tuning objective folds into one combined,
-multi-objective GRPO retrain off the same base checkpoint, never a separate, isolated single-purpose
-LoRA, since separately trained adapters cannot be cleanly merged or stacked. As of this writing, no
-correctness gap blocks resuming fine-tuning under that rule; the harder blocker is that no small base
-model candidate has yet passed a real live benchmark worth fine-tuning in the first place.
-
-## 8. Deterministic Reliability Architecture
-
-The project's repeated, hard-won finding is that prompt-only fixes do not survive contact with this
-failure class at this model size. A model instructed not to cite a source it was never given cites it
-anyway. A model told to stop delegating once research is sufficient loops past that point regardless.
-A model warned, inline, in its own evidence base, that a specific citation does not match anything
-fetched this run, cites it again on the very next independent dispatch. Each failure was first
-addressed as a prompt fix, and each prompt fix was falsified by a live run before a structural one was
-built instead. The organizing principle: where a prompt instruction can be silently ignored, remove
-the capability that allows it to be ignored, or verify the output with code that runs regardless of
-whether the instruction was honored.
-
-At the core of the resulting system is a set of 27 independent, pure-function checks organized into
-two tiers, 10 completion checks evaluated first and 17 grounding checks evaluated only once the
-completion-check tier returns no problem, first-match-wins, exactly one verdict per attempt. Each
-check targets one specific, previously observed failure mode against the run's actual structured
-state, not a generic classification scheme applied uniformly.
-
-This design introduced its own failure mode: starvation. A first-match-wins priority queue lets any
-single check near the top permanently starve every check below it for a run's entire retry budget, if
-that top check keeps re-firing on state that has not meaningfully changed between attempts. This
-shape produced six live incidents in one night before a general fix was built: every non-self-resolving check now caps its own
-consecutive-firing count through a shared helper, pinned by a standing audit test that fails
-automatically if a newly added check omits the cap, drawing on operating-system scheduler aging and
-the circuit-breaker pattern (Nygard, 2018) rather than an invented mechanism. That generalized fix was
-itself later shown insufficient in a new shape, confirming starvation was a genuine recurring problem
-class: a completion-check-tier problem recurring indefinitely could permanently prevent a
-grounding-check-tier detector from ever receiving a turn, because the two tiers, not just the checks
-within one list, needed the same yield mechanism at their boundary. The methodological lesson is not
-just the mechanism itself: reliability mechanisms require their own reliability engineering, and a fix
-scoped to one boundary does not automatically extend to a structurally similar boundary elsewhere
-without being checked explicitly.
-
-Several other structural mechanisms compose with the checks bank. FindingsWriter and Builder each
-dispatch to a separately instantiated PeerReviewer with zero shared conversation history rather than a
-same-context self-critique step, a distinction with literature backing (Kamoi et al., 2024) that this
-project's own incident history forced before the literature comparison confirmed it. When a writer
-dispatch produces a genuinely empty response twice in a row, observed live with FindingsWriter
-returning empty on 6 of 8 attempts within a single run, the system assembles `findings.md` directly
-from already-verified structured data with no further LLM involvement, rather than burning the retry
-budget on a failure mode already shown persistent within that run. Any finding whose own summary
-carries a verification or relevance warning marker is structurally excluded from ever reaching
-FindingsWriter's evidence pool, rather than trusted to be honored as a warning; a model handed its own
-embedded warning cited the flagged URL anyway across seven independent dispatches within a single run
-before this was built. A per-task verification ledger is computed structurally in the engine from
-signals that already exist in the run's state, rather than trusting a Planner-authored verification
-function, because small local models have repeatedly proven unreliable at following new
-structured-output conventions. And once fresh-context review (above) proved insufficient for a
-distinct failure, a report mechanically passing every grounding check while silently answering only a
-third of a multi-facet query because the missing facets were never fabricated, just never produced,
-Builder is instead dispatched once per under-represented facet, each dispatch a genuinely independent
-production call against only that facet's own verified findings, extending the fresh-context principle
-from review to production itself.
-
-## 9. Verification Failure and Starvation
-
-The starvation discovery in Section 8 deserves its own emphasis as a distinct engineering lesson, not
-folded silently into the checks-bank description. A verification system, introduced specifically to
-make agent behavior more reliable, introduced a new failure mode of its own: a check correctly
-detecting a real problem could, by re-firing on unchanged state, prevent every other check from ever
-running. This produced six live incidents in one night before the general fix, plus 2 more instances a
-systematic audit caught before they ever manifested live, and the general fix itself proved
-insufficient once more at a structurally different boundary (the tier boundary rather than the
-within-tier boundary). The progression from first incident to a standing, test-enforced invariant, and
-then to a second incident that showed the first invariant's boundary was drawn too narrowly, is itself
-the demonstrated skill: guardrails need guardrails, and a mechanism is not proven general just because
-one instance of it shipped successfully once.
-
-## 10. Coverage, Grounding, and Synthesis Are Different Properties
-
-Three of this project's clearest findings are that a report can independently succeed or fail along
-at least three distinct axes, and that conflating them produces a misleading evaluation.
-
-Grounding asks whether the claims a report makes are actually supported by what was fetched. Coverage
-asks whether the report answered everything it was asked, not whether what it did answer is
-supported. A report can be perfectly grounded and still incomplete: the `gpt-oss:20b` baseline, for
-example, can produce honest, fully grounded output while abandoning the harder half of a multi-facet
-query rather than fabricating an answer to it, confirmed even after every pipeline bug affecting this
-behavior was fixed, a genuine model capability limit rather than a bug. Synthesis asks whether
-genuine, well-grounded research is successfully converted into a written artifact at all. Ornith-1.0-9B
-(Section 5.3) is the sharpest demonstration that this is a separable property: a model can research
-excellently and still fail specifically at the last step, calling the write tool under completion
-pressure rather than narrating a summary instead.
-
-The architecture described in Section 8 can detect and constrain each of these failure modes once it
-occurs. It does not eliminate the underlying capability gap that produces them; the model still
-determines how often each failure actually occurs.
-
-## 11. Experimental Findings: A Controlled Ablation
-
-Every mechanism in Section 8 was originally validated the same way: implement it, re-run the
-benchmark that exposed the bug, and confirm the target symptom did not recur in one live trial. This
-is a real check, but it does not distinguish a genuinely load-bearing fix from an addition that
-happened to coincide with an unrelated convergence in that run, the audit gap Jwalapuram et al. (2026)
-identify across multi-agent systems generally as "expensive witnesses": complexity that carries real
-overhead but contributes near-zero measured effect on the outcome.
-
-A controlled ablation was applied to two accumulated completion-check mechanisms, `force_whole_rebuild`
-and a `no_progress_guard` added the day before, using an adaptive-trial protocol of one run per
-condition, escalating to additional runs only when an early disagreement required resolution. The
-benchmark score is produced by the project's own eval harness (`eval/evaluate.py`): a weighted-criteria
-rubric scored in [0, 1] per run, where each criterion (an exact-match check, a regex check, or an
-LLM-judge check, independently weighted) contributes its weight to the score if met, against a fixed
-evaluation query held constant across every ablation run.
-
-| Mechanism disabled | Mean benchmark score | Runs | Failure pattern |
+| Model (Ollama tag or name as recorded) | Size | Thinking in the runs reported | Role in this paper |
 |---|---|---|---|
-| `force_whole_rebuild` | 0.25 (baseline 0.75) | 3 | First run showed no measurable effect (0.75, identical to baseline); the next two both hit the same underlying coordination failure the mechanism exists to prevent |
-| `no_progress_guard` | 0.125 (baseline 0.75) | 2 | Both runs timed out, for two distinct specific reasons |
+| ornith-1.5:9b | 9B, 6.6 GB on disk [11] | Boolean control, off in the diagnostic [11], [5] | Second-era test model; every live W-series run (Section 2.4) [14]; strongest reader-writer combination in the diagnostic [5] |
+| gemma4:12b | 11.9B dense, 8.0 GB [6], [11] | Boolean control, off in the diagnostic [11], [5] | Second test model (A/B, diagnostic, W4 evidence sets); disqualified on throughput [6] |
+| gpt-oss:20b | 20B, MXFP4, 13 GB [6], [11] | Levels only, no off mode [5] | First-era default and baseline; superseded [11]; machine second labeller in the audit [7] |
+| MiMo-V2.6-Distill-Qwen-9B | 9B, 10 GB [11] | Off [5] | Diagnostic only |
+| Tongyi-DeepResearch-30B (IQ3_XS) | 30B, IQ3_XS quantization [5] | No off switch [5] | Diagnostic only |
+| Marco-DeepResearch-8B | 8B [5] | No off switch [5] | Diagnostic only |
+| AstaBrief 8B | 8B [5] | Own template, no thinking [5] | Diagnostic, writing only (not a reading model) |
 
-Both mechanisms were confirmed genuinely load-bearing rather than expensive witnesses. This is the
-first controlled-ablation evidence for any mechanism in this project's completion-check pipeline, in
-contrast to the single-live-trial validation the remaining mechanisms in Section 8 still rest on. The
-larger remaining mechanisms, per-facet dispatch and the starvation guards themselves, have not yet
-been put through the same ablation protocol; this is reported as a concrete, scoped, not-yet-executed
-next step, not as a claim that the unablated mechanisms are unproven in every other sense, each still
-has live-incident evidence behind it.
+### 2.3 Model Evaluation Standard
 
-The adaptive-trial protocol itself is a limitation worth naming directly. With n=2 and n=3 runs per
-condition and an escalation rule triggered by "an early disagreement," these are not pre-registered
-sample sizes, and no variance or confidence interval is reported alongside the means. The 0.75-to-0.25
-and 0.75-to-0.125 gaps are large enough to be confident the direction is real, but the ablation should
-be read as strong suggestive evidence at this run count, not a statistically powered result.
+Every model verdict follows a seven-point standard in the project Roadmap [6]: (1) prove by a raw API request that the operating mode reaches the model; (2) isolate the candidate as the only variable; (3) state the serving backend and version; (4) corroborate a discard with more than one run; (5) keep a verdict changelog; (6) discard a candidate that cannot serve the ~16K-token context floor; (7) discard a dense model above about 12B on throughput.
 
-## 12. Engineering Lessons
+### 2.4 Experiment discipline, statistics and labelling
 
-Ten lessons, each grounded in a specific incident described above rather than stated as abstract
-values.
+Second-era changes were run as a numbered series of work items, W1 to W10, each with a plan file in the repository that states the change, the measure and the bar [15]. Most experiments fixed their bars before any output was read; the exceptions, the post-hoc writer arms (Section 6.1) and the W1 to W3 code fixes, which had no held-out set, are marked where reported [16], [15]. How far a freeze can be checked by an outsider varies, and Table 5 records it per experiment. A public commit of the plan precedes the result for W8, W8b, W4's Amendment 1 and the A/B protocol [6], [17]. The W4 Step A and W7 plans entered git with their labels or result, so their sha256 freeze lines are author-attested [6], [12], [18], as are the probe bars [19]. Per-row outputs are in the repository except where a page says they stay local; the W6 and W7 replay snapshots and the scope-disclosure probe counts are not committed.
 
-**Prompting is not enforcement.** Use prompts to guide behavior; use code to enforce an invariant the
-model must not be allowed to violate (Section 8).
+Proportions carry Wilson 95 percent intervals over the stated unit [20], [21], and the W8b sign test is one-sided, ties dropped [14]. Units such as sentences are nested in reports and papers, so unit-level intervals are optimistic where that nesting is not modelled.
 
-**A failure is not necessarily a model problem.** The Qwen3 think-mode bug (Section 5.1) and the
-Falcon3 tool-name-mismatch bug were both serving-layer defects initially indistinguishable from model
-failure until isolated. Always check model, runtime, parser, chat template, and orchestration before
-attributing a failure to the model.
+All labels so far are by an LLM labeller (Claude), working to written rubrics and blind to model and run where the plan states it [21], [12]. The writer A/B labeller was blind to model and seed but, in effect, not to arm, because a compiled report's format is visible [16]. The user's role has been spot-checking only: the project owner reviewed 20 audit findings (10 random severity 3, 10 random severity 1 or 2) and agreed with all 20 [7]; a spot-check was requested for W4 with no result recorded, and the W7 spot-check is pending [12], [18]. A machine second labeller (gpt-oss:20b) re-judged a sample in the audit [7]. No result in this paper has been fully labelled by a human, and full manual labelling by a human is planned for a later stage (Section 10). Script-counted results, such as unsupported figures, invalid citation ids, distinct papers, seconds and check firings, need no labeller.
 
-**Tool calling must be tested in a real agent context, not an isolated smoke test.** `hermes3:8b`
-passed an isolated smoke test and failed under the project's real, longer prompt (Section 4).
+**Table 2.** Glossary of project terms.
 
-**In this workload, model size and hosting cost did not predict agent reliability.** DeepSeek V4 Pro
-cost roughly three times as much as Flash and performed worse; both failed on the same
-citation-fabrication mode the local baseline was built to defend against (Section 5.4). This is
-evidence from one hosted-model family across four runs, not a general claim about hosted models.
+| Term | Meaning |
+|---|---|
+| W1 to W10 | Numbered second-era work items, each with a plan file in `eval/writer_defects/` [15]. W1 detects Spanish comparison requests, W2 removes duplicate section headings, W3 tightens a cross-source check, W5 retires it [15], [22]. |
+| c2, c3, c4 | Comparison queries: semaglutide versus naltrexone for alcohol use disorder; Iceland versus Ireland after 2008; sugar taxes in Mexico versus the UK (asked in Spanish) [19] |
+| Facet | One sub-topic of a request in the model-written research plan, with its own questions and entity [23] |
+| Unit | One writer call: the overview, or one facet's short paragraph [8], [20] |
+| Model-written unit | A labelled sentence, bullet or table row written by the model; code-rendered quotes are excluded [20] |
+| Fallback | A failing sentence replaced by a verbatim quote it cited [8] |
+| A0 to A4b | Writer A/B arms: A0 shipped writer; A1 prompt rules; A2 prompt with schema-restricted citation ids; A3 compiled; A4 compiled, best of three drafts; A3b, A4b the same after a post-hoc prompt fix [20], [16] |
+| ON, OFF | The two arms of a change test, with and without the change [14] |
+| A/A pair | Two runs of the same arm on the same frozen plan, to measure run-to-run noise [14] |
+| Step A, B-retrieval | W4 stages: offline labelling of saved quotes for comparable pairs; live retrieval runs with targeted questions [12] |
+| Skeleton replay | Compiling a worst-case report in which every unit is a verbatim quote, then running the model-free checks on it [24] |
+| Reader notes | A mandatory "Reader notes (automatic, unverified)" block that lists check messages as hints [7], [25] |
+| Severity 3 | A defect that would mislead a scientist acting on the claim [21] |
+| `delegate_tasks`, `facet_unanswered`, `drop_years` | The Planner's delegation tool; the model check of which plan questions no kept quote answers; the code that removes years from search questions [26], [23] |
 
-**Fine-tuning one capability does not solve agent reliability globally.** The `thin_coverage` round
-fully fixed its target and immediately exposed an unrelated, previously-masked citation-fabrication
-failure (Section 7).
+## 3. Era 1: The Free-Form Agent
 
-**Verification mechanisms can introduce their own failures.** The starvation discovery (Section 9)
-shows guardrails need their own guardrails, and that a fix's boundary must be checked explicitly, not
-assumed correct because a version of it already shipped once.
+This section condenses the first-era whitepaper [1] and is history: the counts below are those of that time unless a later source is named.
 
-**Grounding, coverage, and synthesis are different properties, and a system must evaluate all three.**
-A report can be honestly grounded and still incomplete (the multi-facet abandonment behavior), or
-well-researched and never written at all (Ornith, Section 5.3/10).
+### 3.1 Architecture
 
-**Context is an architectural resource, not just a token budget.** Context poisoning, attention
-degrading on a long, self-referential retry history, was observed and fixed well before any hard
-token limit was reached (Section 2).
+The first-era agent was a three-tier delegation hierarchy. A Planner delegated to two search specialists (WebSearcher, AcademicSearcher) and two analysis specialists (DocumentAnalyzer, DataAnalyzer). FindingsWriter and Builder were dispatched by the completion-check system in a fresh context, and a PeerReviewer reviewed each output with one corrective re-dispatch [1]. The Planner had no file-writing tool, so it could not write the findings or the report itself. The whitepaper states the principle as "rather than instruct a role not to do something, remove its ability to do it" [1].
 
-**A discard verdict needs more scrutiny than a pass.** The Model Evaluation Standard (Section 6) exists
-because this project caught itself accepting two flawed discard verdicts on trust, not as a
-hypothetical safeguard.
+### 3.2 Model search
 
-**Honest, labeled failure is the correct target when a model's capability ceiling is reached, not a
-plausible-sounding fabrication.** This principle, stated explicitly in the verification layer's own
-design (Section 8), is the throughline connecting every mechanism in this document.
+The model pool in this regime proved thin. The bake-off has now tried more than 27 candidates against the real multi-agent roles [27]; at the time of the whitepaper the count was 21, and gpt-oss:20b was the only one with a full pass on both live benchmarks [1]. Serving bugs looked like model failures. Ollama's native `think: false` dumped Qwen3's raw reasoning into the answer while vLLM served the same model cleanly, so early Qwen3 verdicts are flagged as likely polluted [1]. This is why point 3 of the Standard requires the backend and version beside every verdict [6]. The dominant small-model failure was narrating a tool call as text instead of making it: Phi-4 14B made zero real tool calls in nine attempts, and hermes3:8b passed a smoke test, then fabricated system-error text under the real prompt [1]. The pattern recurred in the second era: ornith-1.5:9b passed 5 of 5 isolated tool-call checks and then, in the free-form loop, produced a 77-word draft citing none of 18 fetched sources [28].
 
-## 13. What This Work Demonstrates
+MAST attributes 13.2 percent of multi-agent failures to Reasoning-Action Mismatch [29], and Huang et al. report tool success rising from 13.9 percent at 3B to 96.6 percent at 14B on a narrow invoice task [30]. Their 14B threshold sits just above this card's 12B throughput ceiling, which is context for a capability floor, not a prediction for open-ended research.
 
-The technologies used across this project, LLM and agent evaluation, prompt engineering, tool-use
-evaluation, GRPO and LoRA fine-tuning, reward design, multi-agent orchestration, deterministic state
-machines, Ollama and vLLM serving, chat-template and tool-parser debugging, reasoning-mode behavior,
-VRAM-constrained model selection, controlled ablation, and automated regression testing, are not
-listed here as a technology inventory for its own sake. Each was used to diagnose and fix a real
-failure in a functioning system under real hardware constraints, not exercised in isolation or as a
-demonstration project. The distinction matters: this document's claim is about experience gained
-solving real problems, not familiarity with a list of tools.
+### 3.3 Enforcement by checks
 
-## 14. Limitations
+Prompt fixes did not hold, so enforcement moved into code. Each first-era failure was first addressed with a prompt fix, and each prompt fix was falsified by a live run before a structural fix replaced it [1]. The result was a bank of 27 pure-function checks at the time, 10 completion and 17 grounding checks, evaluated in two tiers with the first match winning [1]. The bank developed its own failure mode. A check near the top of a first-match queue could starve every check below it for a run's whole retry budget, and a 2026-07-24 to 07-31 incident chain found eight real instances, two of them by a standing audit test, before a shared cap fixed the class [26], [1].
 
-We state these plainly rather than softening them, since the honesty of a verification layer's own
-self-report is part of what such a layer is for.
+The lesson recurred after the whitepaper. On evidence-only runs, the rule against research was one prompt sentence ("Do NOT call delegate_tasks"), and the Planner ran 5 `delegate_tasks` calls and 11 web searches on a run meant to use fixed evidence. The rule is now enforced in the tool quota code, and the Architecture page records the lesson as "A prompt sentence is not enforcement" [26].
 
-This document is an internal synthesis, sourced from the project's own commits, tests, wiki, and a
-dedicated but time-bounded research pass. It has not been externally peer-reviewed, and the entire
-project was built solo, on one codebase, with no external team or CI gate independently validating any
-of the claims above. The verified evidence trail (commit history, `eval/ablation_results.jsonl`, the
-wiki's Changelog and Model-Bakeoff pages) is what a reader should check directly rather than trusting
-this document's own retelling of it.
+### 3.4 Fine-tuning and ablation
 
-The empty-response tendency described in Section 8 is mitigated in its consequences but not resolved
-at the model level; the salvage path prevents a doubly empty dispatch from costing a retry cycle, it
-does not explain why a fresh dispatch sometimes returns nothing at all, and the frequency of this
-behavior is unquantified.
+Fine-tuning fixed its target and exposed a worse failure. A LoRA on Qwen3-4B aimed at a research-then-stall pattern raised held-out passes from 6 of 8 to 8 of 8; live, the stall disappeared, but 0 of 8 final citations had been fetched [1]. A later combined round was also disqualified live, and fine-tuning is now parked [1], [6]. A small ablation, motivated by Jwalapuram et al.'s warning against complexity added without verified causal contribution [31], [32], found two mechanisms load-bearing: `force_whole_rebuild`, which breaks a loop in which the same completion problem repeats, and `no_progress_guard`, which stops unproductive retries from using up a run's time budget. Disabling them cut the mean score from 0.75 to 0.25 and 0.125 over 3 and 2 runs [1], [32], which is suggestive evidence only.
 
-The per-task verification ledger still produces exactly one whole-run verdict per completion-check
-attempt; a flagged task's directive names the specific problem, but redelegating it still routes back
-through the Planner's own turn rather than an independent, bypassing dispatch. A deeper version of
-this mechanism was scoped, evaluated against real historical run data, and closed as a no-go: an audit
-of every run where the ledger flag fired found no clean, unconfounded case of the fix genuinely
-failing to resolve a recurring task, every observed recurrence traced back to an already-fixed,
-independent root cause.
+### 3.5 What the first era left
 
-The verification layer adds real overhead this document does not quantify. Fresh-context PeerReviewer
-dispatch, per-facet Builder dispatch, and 27 structural checks evaluated on every attempt all cost
-additional tokens and wall-clock time on hardware that is already VRAM-constrained. The reliability
-gain reported in Section 11 is not accompanied by a matched cost figure for this overhead.
+Two conclusions carried into the second era. First, coverage, grounding and synthesis are separate properties: gpt-oss:20b could produce grounded output while abandoning the harder half of a query, and Ornith-1.0 researched well and then failed to write [1]. Second, the architecture was reactive. Every mechanism fired after a problem had been generated, and the whitepaper concluded that below some capability floor no downstream checking produces a usable result [1]. Whether the checks caught the defects that matter was still an assumption, and the next step was to measure it.
 
-Most fundamentally, the architecture described here is reactive rather than proactive. Every
-mechanism fires after a problem has already been generated, catching it before it propagates further,
-not preventing the underlying model from generating the problem in the first place. This matches a
-finding stated repeatedly throughout this document: architecture and verification amplify a capable
-model rather than rescue an incapable one. Below some model capability floor, no amount of downstream
-checking produces a usable result. What the architecture can still guarantee at and below that floor
-is an honestly labeled failure rather than a silently accepted bad one.
+## 4. Diagnosis: Where the Defects Come From
 
-The 21-candidate model bake-off, while unusually thorough for a solo project, is not a controlled
-academic benchmark; verdicts rely on the Model Evaluation Standard in Section 6 rather than
-statistical significance testing, and several early verdicts (flagged explicitly in Section 5.1)
-still stand on possibly-confounded scores pending a re-test through the corrected reasoning-mode
-path.
+### 4.1 Report defect audit
 
-## 15. Future Work
+The audit showed that defects were common and severe before the redesign. Ten finished reports were audited against a protocol written before any of them was read, with a fixed defect taxonomy and a three-level severity scale [7], [21]. The ten reports held 99 defects, 21 of severity 3, and every report contained at least one severity 3 defect (95 percent interval 72 to 100 percent) [7]. Unsupported claims were the largest severe class (16 defects, 7 of severity 3, in 9 reports). Internal contradictions (9 defects, 3 of severity 3), unanswered question parts (6, 3) and relevant saved material left out (6, 3) were next [7]. A source saying congestion pricing would cut costs to $57 billion from $79 billion was reported as cutting them by $57 billion. A drug dose matched only a "5.4 million patients" statistic. Two claims stated the opposite of their own cited source, and Finland's 2025 index score was set against Estonia's 2022 score [7].
 
-Extending the controlled-ablation protocol of Section 11 to the remaining, larger mechanisms
-(per-facet dispatch, the starvation guards themselves) is the most immediate concrete next step this
-work leaves open. Re-benchmarking the Qwen3-family candidates flagged in Section 5.1 through the
-corrected reasoning-isolation path would resolve which of their scores are trustworthy. On the
-evaluation side, repeated benchmark runs with reported variance, a larger and more diverse task suite,
-and separately reported research/grounding/coverage/synthesis metrics rather than one blended score
-would make future verdicts considerably more defensible. On the fine-tuning side, the standing
-combined-multi-objective rule (Section 7) remains the plan for the next round, once a small base
-model candidate first clears a real live benchmark worth fine-tuning.
+The existing checks did not protect the reader. Of four check firings verified, one was a real catch and three were false alarms, one of which held a run for about 30 minutes. No severity 3 defect was flagged by any check, and the scorer passed a report with no inline citations as clean [7]. The page calls this "a sample of four firings, not a rate" [7]. The pattern held on a fresh sample: eight reports drawn by a fixed rule and labelled before any detector ran held 59 defects, 14 of severity 3, with 7 of the 8 affected, and comparisons on mismatched measures were a severity 3 defect in 5 of the 8 [7]. That validation set has had no human review.
 
-## 16. Conclusion
+The counts are possibly lower bounds, by a non-independent adjudication. The blind machine second labeller agreed with the first labels on 28 of 40 claim-source pairs (kappa 0.40). After adjudication, which the first labeller performed, the first labels were right on 32 of 40 and the second on 36 of 40 [7]. The user's 20 of 20 agreement (Section 2.4) came from a sample weighted to severe findings and has a 95 percent Wilson lower bound, computed here, of 0.84.
 
-DeepDelve's development demonstrates that reliable AI agents require more than a capable language
-model. Model selection, inference infrastructure, tool interfaces, context management, orchestration,
-verification, and failure recovery all independently influence whether an agent succeeds, and a
-failure at any one of these layers is indistinguishable from a model failure until it is actually
-isolated. The project's most durable lesson is that an instruction should not be trusted to carry a
-guarantee that deterministic software can enforce more reliably. When a local model cannot
-consistently obey an important invariant, the surrounding system should constrain its capabilities,
-verify its output structurally, or both. This does not eliminate the model's underlying limitations;
-it makes those limitations observable, bounded, and considerably less likely to propagate silently
-into a final, confidently-worded artifact. That is the engineering standard this project was built
-to meet, and the one its own incident history was used to hold it to.
+### 4.2 Reading versus writing
+
+A second diagnostic separated reading from writing. Twelve setups were graded on reading ten open-access papers (101 keyed questions, whole paper in context). All thirteen wrote reports from ten findings files that were true by construction, so every writing defect belonged to the writer; the thirteenth, AstaBrief 8B, is not a reading model and its reading was not graded [5]. The bars were fixed in advance: reading was a bottleneck above 20 percent wrong or invented answers, writing above 10 percent defective units [5]. The two stages differ in instrument as well as bar: reading is keyed question answering on a whole paper, writing is unit-level defect labelling. No setup failed the reading bar, and no setup was shown below the writing bar. The lowest writing rates were 10.3 percent (gemma4:12b at its largest context) and 10.9 percent (ornith-1.5:9b, 30 of 274 units) [5]; a Wilson interval computed here for ornith's 30 of 274 is 7.8 to 15.2 percent, which contains the bar.
+
+In one same-family pair, writing quality did not follow reading quality. ornith-1.5:9b answered 95 of 101 questions correctly and wrote at 10.9 percent, while MiMo-V2.6-Distill-Qwen-9B answered 94 and wrote at 17.0 percent [5]. Adjacent rows are not distinguishable [5], so this is one pair, not a law. An explicit reasoning level removed all 19 empty answers from gpt-oss and raised reading from 74 to 90 correct, while writing went from 15.4 to 20.5 percent defective [5]. A model trained for cited report writing was unsafe under strict evidence: AstaBrief 8B produced about 39 percent defective units (251 of 650, counted by section), 46 of severity 3, including fabricated citation keys and URLs [5]. Relative to the pre-set bars, writing produced more defects than reading.
+
+### 4.3 First pipeline-path comparison
+
+The stage-graph evidence path, introduced as a side prototype, already removed most invented figures from the old writer's output. On two English queries with one run per cell, no figure in any finished report was absent from every source [28]. The old writer still misattributed: ornith's 1,732-word report cited 19 of 24 sources but attached several figures to the wrong source number, and gemma's repair loop did not converge in 20 minutes [28]. Planning errors resisted simple fixes: four duplicate-facet removal methods were tried on 21 saved plans and none was kept, because embedding similarity could not separate a 0.92 duplicate from a 0.93 legitimate pair and a prompt rule cut facets from 77 to 66 without discrimination [28].
+
+### 4.4 What the diagnosis concluded
+
+The evidence pointed at the writer, and at a fix that did not depend on the model policing itself [7], [5]. That conclusion has a bound. Seven of the ten audited runs reused saved evidence, so retrieval failures were under-sampled by construction [7]. Section 6.4 shows that, once the writer was redesigned, the comparison failure lay upstream in two of three queries, which is the arc of this paper, not a reversal of it. The redesign follows from this diagnosis and from the published attribution literature [10].
+
+## 5. Era 2: Attribution by Construction
+
+### 5.1 Design rationale
+
+The literature already favoured fixing evidence before prose, and it had measured the costs. The project's literature review read ten papers on attribution, planning, constraints and evaluation in full and drew its design from them [10]. Attribute First selects verbatim spans before generating, which made citations about 45 times shorter and roughly halved human verification time, at the price of extra calls and latency [33]. SEMQA's semi-extractive answers were verified more than twice as fast per word, with slightly lower fluency [34]. GenerationPrograms raised attribution F1 by 20 to 39 points over ALCE with GPT-4o, and re-sampling only failing operations was cheaper than reranking whole outputs [35]. These prompted results come from frontier or 70B models [10]. Jwalapuram et al. found that the one architecture to win decisively in their study was a deterministic, code-driven pipeline with explicit role decomposition, although they studied closed-context reasoning, not tool-heavy workflows [31], [32].
+
+Planning needed care as well, and two kinds of plan must be kept apart. The papers read concern content plans for writing from given sources: a 3.8B model's own plans hallucinated about as often as its summaries [36], while removing unanswerable blueprint questions raised attribution by 7.09 points [37]. That supports making the verified evidence table the writer's content plan [10]. They say nothing about the research plan, the facets and questions written before retrieval, which in DeepDelve is still a model output. Constraints should be narrow: format effects are model- and task-dependent and noisy [38], combining tools with a JSON schema dropped tool invocation to 0 percent for every open model tested, including GPT-OSS-20B [39], and a hard schema raised validity from 61.5 to 100 percent while lowering accuracy from 19.7 to 11.0 percent [40]. A grep of DeepDelve's code, recorded in the literature review, found no call that combines a JSON schema with tool availability [41]. Prompt-level levers exist but are shown on short tasks and mostly large models [42].
+
+Citing only fetched pages is now a recommended direction: Rao et al. name restricting URL emission to actually visited pages as one of the two most pressing directions, and in their preliminary experiments gpt-5-nano called a URL-check tool and then ignored it [3]. Removing the capability is stronger than handing the model a verdict it may ignore.
+
+### 5.2 Stage-graph pipeline
+
+The pipeline makes search, fetch and quote ranking code. Its docstring describes it as "plan -> gather -> extract -> evidence table. No report writing." [23]. A planning call writes facets and questions (re-run once if a named entity is missing). Code then searches and fetches, and the extractor runs "BM25 pool -> CPU cross-encoder -> filters -> specificity rerank -> keep top" with no model in the ranking [23], [28]. The remaining model calls are one judge call per facet, the `facet_unanswered` check, and a question reformulation step in later search rounds [23], [12]. Jurisdiction and entity filters decide whether a page or sentence belongs to the country a facet asks about [43], [18]. Each kept quote matches its source after a normalisation that keeps only ASCII letters, with offsets recorded when located [23]. Even here a prompt rule failed: the planner ignored a "no dates" instruction, so code now strips years from its questions [23]. When the pipeline's evidence feeds a report, delegation, search and fetch are refused for the whole run [25], [26]. Figure 1 shows the flow.
+
+**Figure 1.** Era-2 flow. Each box is marked as a model call or code.
+
+```mermaid
+flowchart TD
+    Q["Request"] --> P["MODEL: research plan (facets, questions)"]
+    P --> S["CODE: search and fetch"]
+    S --> X["CODE: extract (BM25, cross-encoder, filters, rerank)"]
+    X --> J["MODEL: judge per facet; facet_unanswered; reformulation in later rounds"]
+    J --> E["CODE: evidence table (verbatim quotes, offsets, source ids)"]
+    E --> U["CODE: build units (overview, one per facet)"]
+    U --> D["MODEL: draft sentences, best of N"]
+    D --> V{"CODE: lexical checks against cited quotes"}
+    V -- "fail" --> R["MODEL: one repair"]
+    R --> V2{"CODE: checks again"}
+    V2 -- "fail" --> F["CODE: verbatim fallback quote"]
+    V -- "pass" --> W["CODE: render report, quotes, numbers, gaps, sources, HTML"]
+    V2 -- "pass" --> W
+    F --> W
+    W --> C["CODE: completion checks, advisory, into reader notes"]
+```
+
+### 5.3 Compiled writer
+
+The compiled writer limits the model to short sentences checked by lexical rules. Code renders the headings, verbatim quotes, citation numbers, gap statements and the source list, and the model writes only connecting sentences: the overview and one short paragraph per facet [20], [8]. The loop, from the module's docstrings [8], is:
+
+```
+for unit in [overview] + facets:              # quotes of that unit only
+    for i in 1..N:                            # N = 1 (A3, A3b) or 3 (A4, A4b)
+        draft = model(unit quotes, question)
+        keep the draft with fewest defects
+        if check(draft) is clean: break       # first clean draft wins
+    if defects remain: repair = model(best, defects)   # one repair
+        keep the repair only if it has fewer defects
+    replace each still-failing sentence by a verbatim quote it cited
+    if nothing is left: use the unit's most request-relevant quote
+render headings, model sentences, quote bullets, gaps, sources
+```
+
+A sentence may not cite a source outside its unit's quotes, state a number of two or more digits that none of its cited quotes contains, or introduce an abbreviation or capitalised name the quotes lack [8]. Numbers are compared as digit strings, so separators are ignored ("10,000" equals "10000") and single digits are ignored; names are runs of two or more capitalised words, so capitalisation is the only signal [8]. A sentence may also not frame a quoted figure with a different preposition or scale word, drop a hedge while adding a causal verb, or state a status older than the unit's newest quoted year [25]. Each rule targets an audit defect: the preposition rule answers the "to" versus "by" congestion case, and the status rule answers stale trial status [7].
+
+These rules are lexical. They do not test entailment, polarity or the relation between two entities, so a number-free sentence can still contradict its quote. The module states that "a report can be unverified-fluent at worst, never unsupported" [8], but on clean input 4.4 to 5.0 percent of model-written units in the best compiled arms were still labelled defective (Section 6.1). GenerationPrograms instead checks that each operation's output is entailed by its inputs [35]. Of the entailment checkers tested, a small NLI model was at chance, and MiniCheck, at AUROC 0.81 on 22 LLM-labelled bad pairs, flagged 8 of 57 supported claims at a 0.1 cutoff, too noisy to block a run; it stays opt-in and advisory, unused by the writer [44], [6], [41]. Every report ends with a mandatory reader-notes block worded as hints [7], and an HTML version links each quote to its highlighted span in the saved source [25]. For comparison requests, the writer prints "Comparison asked for: figures are listed per side; no like-for-like comparison was verified." [8], a word match, not a comparison check (Section 6.4). The model therefore owns no source number and cannot state a multi-digit figure that its cited quotes lack.
+
+### 5.4 Relation to prior methods
+
+Each component comes from a cited source. The format, verbatim quotes with source ids plus model-written connectors, is SEMQA's semi-extractive answer [34]; selecting spans before writing follows Attribute First [33]; choosing among several drafts with a cheap verifier follows ALCE's reranking [2]; and repairing only the failing part follows GenerationPrograms [35], a connection the literature review already draws [10]. What differs is fourfold: code, not the model, renders quotes and citation ids; the verifier is lexical, not an entailment model; a sentence that still fails is replaced by a verbatim quote; and the models are prompted 9 to 12B models on one consumer GPU.
+
+### 5.5 What happened to the checks
+
+With verbatim quotes as ground truth, the checks themselves became testable. The redesign sorted checks into four classes with one policy each: satisfied by construction (asserted as invariants), fixable by rendering in code, statistical (false positives measured on pure quotes), and needing research (rendered as a visible "not covered" caveat) [24]. A skeleton replay from 25 saved evidence directories began with 14 of 25 clean and ended with 25 of 25; the causes "were all inconsistencies between the checks and the pipeline's own quote verification, not model behaviour" [24]. The replay covers only model-free checks [24]. On compiled runs, failing checks are advisory and go into the reader notes [25]. The current bank has 15 completion and 18 grounding checks, 33 in all, counted in the code at commit 25d7685 [45].
+
+### 5.6 Language and style
+
+Quotes stay verbatim in their source language, and the structural checks (an identifier outside the allowed set, a figure absent from the quotes) do not depend on English [10]. Haussmann found that translated planning scaffolds did not carry across languages [46], which supports not translating planning scaffolds. The four meaning rules, however, use English word lists, and the code notes that other languages pass them silently [8]. An academic style renders numbered markers with a References list [47].
+
+### 5.7 Reusing this work
+
+The second-era code is on the `writer-redesign` branch, not merged; this paper describes commit 25d7685. After installing the package (`pip install -e .`), a compiled report takes two steps [25], [23]:
+
+```
+# from src/: build the evidence table
+python -m pipeline.run "<query>" --model <ollama-tag> --out <dir>
+# from the repository root: write the compiled report
+python src/app.py --prompt "<query>" --pipeline-evidence <dir> --writer-mode compiled
+```
+
+The TUI offers `/writer-mode` and the API a `writer_mode` field, and the compiled path is Ollama only [25]. The evidence stage defaults to the configured model [23], which in a fresh install is the superseded `deepdelve-gpt-oss` [25], [11], so pass `--model`. To reuse the writer alone, take `src/writer/compiled.py`: its flow is `evidence.json -> build() -> compose() -> render()`, and the model call is injected as `llm(prompt, schema, temperature, seed)`, so the module tests offline [8]. Its input is a pipeline evidence table: facets in plan order, verbatim quotes per facet and source, and each quote's offsets in the saved page [8], [25]. Every live W-series result here used ornith-1.5:9b [14], and the A/B also used gemma4:12b [16]. Cost is partly measured: the W8b OFF arm's median pipeline time was 101.5 seconds on this card, with the plan precomputed and the writer excluded [14], and A4b took about 1.5 times as long as A3b [16]; writer time, model calls and memory per live report were not measured.
+
+**Table 3.** Era 1 versus Era 2.
+
+| Aspect | Era 1: free-form agent | Era 2: pipeline and compiled writer |
+|---|---|---|
+| Who searches | Model agents (WebSearcher, AcademicSearcher) [1] | Code search and fetch after a planning call (re-run once if a named entity is missing) [23] |
+| Who selects evidence | Model agents (DocumentAnalyzer, DataAnalyzer) [1] | BM25 and cross-encoder in code, one judge call per facet [23] |
+| Who writes figures and citations | FindingsWriter and Builder (models) [1] | Code renders quotes and source numbers; model sentences checked by lexical rules [8] |
+| How a defect is caught | Checks after the fact, first match wins, rewrite dispatched [1] | Invariants by construction, checks advisory, reader notes [24], [25] |
+| Model calls | Every role is a model agent loop [1] | Research plan; judge per facet; `facet_unanswered`; reformulation in later rounds; per writer unit N drafts plus one repair [23], [12], [8] |
+| Check count | 27 at the time [1] | 33 now, cross-source check retired [45], [22] |
+| Status | Main branch | Side branch `writer-redesign`, not merged [6] |
+
+## 6. Experiments
+
+Table 5 lists the second-era tests with their bars, results and freeze evidence. Labelled results carry the limitation of Section 2.4; script-counted results do not.
+
+### 6.1 Writer A/B, stage 1
+
+The first test asked whether the compiled writer produces fewer defective claims than the shipped writer without lowering coverage, on the true-by-construction findings sets of Section 4.2 [20]. Defects were counted over model-written units only, a rule fixed in advance so that pasted quotes could not lower the rate by dilution [20]. To pass, an arm had to be below 15.4 percent and below its own A0, with zero fabricated citations, no coverage drop and no more severity 3 defects than A0, on the pooled three seeds [20].
+
+ornith's baseline is unstable. In the diagnostic its shipped writer scored 10.9 percent (30 of 274 units, seed 42); in the A/B, with the same script, prompt, findings sets, temperature, context and thinking setting, A0 scored 24.9 percent (69 of 277, seed 0) [16], [5]. Unit counts agree, and only the seed and the labelling session differ; which of the two caused the shift is not established [16]. The cleanest writer evidence is therefore within one session and in one deterministic count. Seed 0 of the registered arms, A0 to A4, was labelled together, and there ornith's registered compiled arms scored 12.5 percent (A3) and 9.3 percent (A4) against 24.9 percent for A0; both met rule 1, with intervals overlapping the threshold [16]. Absent figures, which need no labeller, occurred in 5 of ornith's A0 reports and in none of the compiled ones [16]. Invalid citation ids were zero in every arm, baseline included, so they are no contrast [16].
+
+The headline rates come from post-hoc arms. The first compiled result was a prompt bug: 17 of gemma's 21 A3 and A4 defects came from one overview sentence, and A3b and A4b were designed after seeing seed 0 [16]. They were labelled later, in separate packet sets, and scored 5.0 percent (2.0 to 12.2) and 4.4 percent (1.7 to 10.8) for ornith, below the 15.4 percent threshold [16]. The defects left in compiled reports were meaning-level: a dropped hedge, a missing note that no significance test exists, cited work presented as the study's own, a limitation presented as unanswered, and merged text and table figures [16]. Seed-1 compiled reports identical to their seed-0 twin inherited its label, and 9 of 10 A3b and 4 of 10 A4b reports were identical, so A3b's interval rests on about 11 distinct reports, not 20 [16]. That pooling departs from the protocol's three-seed rule; the protocol's labelling plan allowed labelling seed 0 alone, but does not provide for inherited labels [20]. Units are also nested in 10 papers, so these intervals are too narrow [16]. The registered verdicts stand: gemma's A3 and A4 (30.9 and 31.1 percent) failed rule 1, and after the fix gemma showed no clear gain, at 13.5 percent (8.4 to 21.1) against 14.6 percent (11.6 to 18.2) [16]. Stage 1 is thus passed for ornith on LLM labels, by a labeller not blind to arm and of the same model family that helped write the code; the planned human labelling is the resolution (Section 10).
+
+The prompt-only arms reached low defect rates by saying less. A1 and A2 scored 2.1 and 2.5 percent for gemma and 6.5 and 1.0 percent for ornith, with about half the words, and a keyed-number recall proxy fell from 78 to 71 and 60 percent for gemma and from 100 to 87 and 92 percent for ornith, so both failed the coverage rule [16], as ALCE's copying baseline scored 99.4 on citation quality with fluency of 20.8 [2]. Safety also has a cost in the compiled arms: 23 to 35 percent of ornith's writer units fell back to verbatim quotes [16]. The blinding script removed only code-rendered quote bullets, gap bullets and the source list [48], so fallback quotes stayed in the labelled text, and the records do not say whether the labeller counted them as units: the compiled rate is either partly diluted by verbatim text or a rate among sentences that passed the checks. The compiled arms also bundle a narrower per-unit task with a replace-on-fail filter, and no arm isolates either from code-owned citation, so the evidence supports the package, not one component. Clean single-paper input is easier than real evidence, and stage 2 has not been run.
+
+### 6.2 Scope and coverage probes
+
+Five probes tested add-ons for faults seen in a live smoke run, and none of the five add-ons was kept [19]. A model scope judge failed in opposite directions: ornith flagged 4 of 32 out-of-scope rows pointwise, while gemma flagged 300 of 308 rows that were in scope. A deterministic scope-disclosure rule reached a precision of 0.19 (27 of 139) against a bar of 0.80. In the coverage probe, the existing `facet_unanswered` call (0.826 and 0.913) beat a new answerability prompt (0.739 and 0.826). Overview slots gained +0.084 and +0.052 against a bar of +0.10 and were reverted. A source-figure rule fired 6 times with a precision of 0.33 [19]. The live run behind that last probe cited "117 pounds of CO2 per therm", about ten times the true 11.7, and it was grounded and passed the automatic run checks [19].
+
+### 6.3 Offline fixes (W1 to W3, W5 to W7, W9, W10)
+
+A check with no real catches was retired, and that counts as a result. On 54 saved reports the cross-source contradiction check fired 29 times under old code and 18 under tightened rules, and all 29 hits were labelled junk, partly blind, with 0 real [15]. Live on 2026-09-30, 12 of 13 hits were junk and never converged. After retirement, a skeleton replay of 45 reports showed 0 errors and 0 checks fired [22]. Two retrieval filters were losing evidence upstream of the writer. The pronoun "us" had been read as the United States, and the fix dropped 0 positives on a 17,565-sentence sheet with 150 positives while recovering 26 pages, 15 of them for c3 [43]. An entity-silent sentence rule (W7) passed narrowly: added rows were on topic at 0.816 (Wilson interval 0.764 to 0.859) against a bar of 0.80, and its second bar, added at least as often as removed, passed by 209 to 207, a margin inside labeller error [18]. W7 is kept provisionally, pending the user spot-check. Smaller fixes covered a Spanish comparison pattern and duplicate headings [15] and the numbered academic style [47]. A caption filter (W10) was dropped because naming both sides of a comparison is not comparing them [49].
+
+### 6.4 Comparison probe (W4)
+
+None of the 36 graded compiled reports for three comparison queries compared the two sides it was asked to compare [19]. That count is the firmer result; its causal attribution, at n = 3 queries, is not. Step A labelled 478 saved quotes from 18 evidence sets for comparable pairs [12]. Table 4 gives the result per query. For c3, every pair was the unemployment peak, Iceland's in 2009 against Ireland's in 2012, which the rubric accepts as peak against peak [12]. In 3 of the 5 c3 sets with a pair, the two quotes never reached one model call, and the likely reason is the unit design, not retrieval: a facet unit sees only its own facet's quotes, and the overview adds only quotes naming both sides plus each facet's two most relevant quotes [8], [12]. In the other 2, both quotes reached one call and the report still did not compare [12]. A retrieval arm with targeted questions, run live 8 times, found no pair for c2 or c4 [12]. One writer-side cause is untested: a comparison often needs a derived figure, such as a difference, and the rule against multi-digit figures absent from the cited quotes would reject it. Before a fix made after the probe, the comparison line printed only when no sentence cited two facets, so it appeared in 1 of 18 reports while grading found 0 comparisons; it now prints on every comparison request [12], [8].
+
+**Table 4.** Comparison probe per query (W4) [12], [19]. 36 graded reports from two batches (12 and 24) [12].
+
+| Query | Evidence sets | Sets with a comparable pair | Pair reached one model call | Targeted retrieval (4 runs) | Stage attributed |
+|---|---|---|---|---|---|
+| c2, semaglutide vs naltrexone | 6 | 0 (1 lenient) | n/a | Both halves found, never in one run | Retrieval |
+| c3, Iceland vs Ireland | 6 | 5 (2 distinct pairs) | 2 of 5 (no comparison made); 3 of 5 never | Not run | Writer (2 sets) and unit design (3 sets) |
+| c4, sugar tax Mexico vs UK | 6 | 0 | n/a | No UK change found; Spanish questions, language untested | Retrieval |
+
+### 6.5 Scholarly search (W8, W8b)
+
+Scholarly search showed a possible gain that could not be separated from noise, and it failed on latency. W8 failed because its URL-share metric counted the same paper twice (DOI against publisher link) and could not separate the effect from planner variance [50]. W8b froze the planner per pair, added two A/A pairs and committed its scorer before 36 runs [14]. ON cited more distinct peer-reviewed papers in 9 of 10 untied pairs (one-sided sign test p = 0.011, median +2.0). The pre-registered noise rule compared that median with the largest A/A difference; the two OFF-arm A/A pairs differed by 1 and 6 papers, so the rule returned inconclusive [14]. With two pairs, from the OFF arm only, the noise estimate is itself unstable, and the effect is unproven, not shown absent. Median pipeline time was 185.5 seconds ON against 101.5 OFF, +84 against a limit of +60, so the test failed and the change was reverted on 2026-11-23 [14]. The parts-answered bar was never labelled, because the latency bar failed regardless [14]. In W8, the clinical query c2 gained five distinct papers per run that web search did not reach [50], so the idea is unproven at this cost, not dead.
+
+### 6.6 The live invariant
+
+Across 48 live runs of ornith-1.5:9b on eight distinct queries, no compiled report contained a figure absent from the saved sources: 0 in 12 W8 reports and 0 in 36 W8b reports [50], [14]. This is an invariant check, not an experiment. The metric asks whether a figure appears in any saved source [14]; quotes are normalised substrings of saved sources [23]; and the writer refuses any multi-digit number missing from a sentence's cited quotes [8]. For multi-digit figures in model sentences the count therefore holds by construction, and it could fail only through single-digit figures, code-rendered text or a bug. There was no live control arm. The old writer on pipeline evidence also had no absent figures (Section 4.3), so the count credits verbatim evidence and the compiled writer jointly, and a grounded but wrong figure passes it (Section 6.2). Whether each figure sits in the source it is cited to was not script-counted on live reports.
+
+**Table 5.** Experiment summary. Freeze evidence: "public" means a commit of the plan precedes the result; "attested" means the freeze rests on the author's record.
+
+| Experiment | Date | Question | Pre-set bar | Result | Action | Freeze evidence |
+|---|---|---|---|---|---|---|
+| Writer A/B stage 1 [16] | 2026-10-26 | Compiled writer fewer defects, same coverage? | < 15.4% and < own A0, coverage kept | ornith A0 24.9% vs A3 12.5%, A4 9.3% (same session); A3b 5.0%, A4b 4.4% (post hoc, later session, duplicates pooled); diagnostic baseline 10.9%; gemma 13.5% vs 14.6% | Stage 1 passed for ornith on LLM labels, not blind to arm | Protocol committed before results [17]; A3b, A4b post hoc |
+| Scope judge [19] | 2026-11-18/19 | Model flags out-of-scope quotes? | Pre-registered flag rates | Fails in opposite directions | Closed, code deleted | Attested |
+| Scope-disclosure rule [19] | 2026-11-18/19 | Dropped year or place detectable? | Precision >= 0.80 | 0.19 (from uncommitted counts) | Not built | Attested |
+| Coverage probe [19] | 2026-11-18/19 | New answerability prompt? | >= 0.75 and >= baselines | Existing call beats it | No new prompt | Attested |
+| Overview slots [19] | 2026-11-18/19 | Answering quotes first? | +0.10 on both models | +0.084 / +0.052 | Reverted | Attested |
+| Source-figure rule [19] | 2026-11-18/19 | Catch grounded but wrong rates? | >= 10 fires, precision >= 0.80 | 6 fires, 0.33 | Not built | Attested |
+| Cross-source check, W3 and W5 [15], [22] | 2026-11-20/22 | Cross-source check useful? | None (no held-out set) | 29 hits, all junk | Check retired | Post hoc |
+| Comparison probe, W4 [12] | 2026-11-22 | Comparison lost in writer or retrieval? | Pair counts, floor 20 | c3 pairs (2 distinct) never compared; c2, c4 no pair in 8 runs | No build | Step A attested; Amendment 1 public [6] |
+| Pronoun fix, W6 [43] | 2026-11-22 | "us" misread as US? | 0 positives dropped | 0 dropped, 26 pages recovered | Kept | Plan, change and result in one commit [17] |
+| Entity-silent rule, W7 [18] | 2026-11-22 | Admit country-page sentences? | Added ON >= 0.80; added >= removed | 0.816 (CI 0.764 to 0.859); 209 vs 207 | Kept provisionally, spot-check pending | Attested (hash in plan, committed with result) [6] |
+| Scholarly search, W8 [50] | 2026-11-22 | More peer-reviewed sources? | Peer share raised in both pairs | Fail (duplicates, planner variance) | Redesigned | Public [17] |
+| Scholarly search, W8b [14] | 2026-11-22/23 | More distinct papers, latency? | Sign test and median > largest A/A difference; <= +60 s | p = 0.011 (one-sided), A/A 1 and 6, +84 s | Reverted | Public [6] |
+
+## 7. Gap Analysis
+
+Measured against the first era's challenges, source numbers are now code-owned and completeness is the main obstacle. Table 6 adapts the Roadmap's gap table with evidence pointers [6]. It compares status across eras and is not a controlled experiment. Here fabrication means a citation id outside the evidence or a multi-digit figure absent from the cited quotes, and is used in that sense from here on.
+
+**Table 6.** First-era challenges and their status now.
+
+| First-era challenge | Status now | Evidence |
+|---|---|---|
+| Citation fabrication by small local models | Source numbers code-owned; multi-digit figures in model sentences restricted to cited quotes; effect on the audit's other severe classes (unsupported claims, contradictions, non-numeric misattribution) unmeasured | Construction rules [8]; absent figures in 5 ornith A0 reports, 0 in compiled arms [16]; invariant in 48 runs (Section 6.6) |
+| Narrating instead of acting or writing | Mostly bypassed | Retrieval and assembly are code [6] |
+| Prompt rules do not hold | Still true, now the design principle | Evidence-only rule, `drop_years` [26], [23] |
+| Verification mechanisms fail in their own ways | Still real | Cross-source check, 29 hits, all junk, retired [15], [22] |
+| Grounded but incomplete reports | Main obstacle now | 0 of 36 compare [19] |
+| Single-run verdicts | Second main obstacle | Noise rule inconclusive in W8b [14] |
+| Verification overhead unquantified | Still open | Latency failed W8b [14] |
+| No small base model worth fine-tuning | Unchanged, parked | [6] |
+
+Completeness fails at planning, at retrieval and at writing. In the audit, question parts were dropped in 6 of 10 reports, including the mechanism half of a psilocybin question and the consequences half of a 1918 influenza question [7]. The planner dropped Ghana from one query entirely [19], and no report made its comparison (Section 6.4). The Roadmap observes that most queries ask for a comparison, and the planner already writes one same-measure question per side, so planner changes alone would not close the gap [6], [19]. Section 6.4 splits the comparison gap between retrieval, the unit design and the writer, and the rule against unquoted multi-digit figures may also block derived comparison figures. Retrieved evidence also goes unused: relevant saved material was left out in 5 of 10 audited reports [7]. Zhan et al. report the same kind of underuse in large agents: small relevant clusters were ignored more often than large ones in every system, and later retrieval was used less [4]. Their backbone ablation, on one system and 20 queries, left these biases roughly unchanged between GPT-4o and GPT-5, and the authors attribute them to the workflow [4]. That is consistent with fixing underuse in code, by how quotes reach the writer, rather than with a larger model. DeepDelve has not measured such effects itself.
+
+The second main obstacle is measurement. In W8b the noise rule returned inconclusive on a sign test that passed, and the Roadmap records that W4, W8 and W8b all ended fail or inconclusive partly because of noise, while each A/B costs GPU hours [6], [14]. Grounded is also not the same as correct: verbatim figures can come from the wrong period or scope, and conflicting figures within one report go unflagged [6]. In the CO2 case of Section 6.2, three other fetched sources gave 5.3 kg per therm, and only cross-reading caught the error, in one real case across 34 runs [19]. Gap statements raise a related problem. Joren et al. define context sufficiency as binary and name that binary label as a limitation; their best autorater judged sufficiency correctly on 93 percent of 115 items [51]. A binary "unanswered" verdict is therefore no safe basis for telling a reader that no evidence exists, and DeepDelve's gap lines speak only about the named quantity [41], [8]. Finally, nothing from the second era ships: the pipeline has lived on a side branch since 2026-09, and the default model, integration shape and merge are undecided [6], [11]. Pre-registration is only partly verifiable from git, and labelling time is itself a bottleneck [6].
+
+## 8. Lessons
+
+Nine lessons follow from incidents in one or both eras. They were learned on one GPU with small models and have not been tested elsewhere.
+
+**Move the risky step out of the model instead of checking it afterwards.** After-the-fact checks flagged none of the audit's severe defects [7]. On controlled input, ornith's compiled arms had no absent figures where its shipped writer had them in 5 reports, and a lower defect rate in the same labelling session [16]. The live invariant is consistent with this, not evidence for it, since it holds by construction (Section 6.6). The general form is to ask, for each defect class, whether code can make it impossible before asking whether it can detect it. An untested hypothesis for adoption: measure your writer's model-written defect rate on true-by-construction input first, since here the compiled writer paid off only for a model well above the bar and not for one near it.
+
+**A prompt sentence is not enforcement.** The Planner ignored "Do NOT call delegate_tasks" [26], and the pipeline planner ignored "no dates" [23]. In both eras the fix was to remove the capability in code [1], [26], [23]. A verdict handed to a model is not enforcement either: in Rao et al.'s preliminary experiments gpt-5-nano called a URL-check tool and ignored its result [3], and the fetched-only constraint they recommend is a capability removal.
+
+**Measure defects before building fixes.** The audit and the diagnostic redirected the project from more checks to a different writer, and they cancelled a planned ten-report batch in favour of a smaller validation set [7], [5].
+
+**Probe before building.** Most second-era probes failed their bars and none of them was kept [19]. The W4 probe moved attention from the writer to retrieval before any planner work started, and its Step A needed no GPU [12]. A failed build costs the build, its tests and its removal, as the reverted overview-slot and scholarly-search changes show [19], [14]; probe cost was not measured against build cost.
+
+**Count the right unit.** W8 counted URLs and so counted papers twice [50], while defect rates counted only model-written units so that quotes could not dilute them [20]. The prompt-only arms show what a low rate can hide [16], and inherited duplicate labels show how a pooled interval can overstate precision (Section 6.1).
+
+**Measure the noise floor before reading an effect.** In W8b two A/A pairs, four extra runs, kept a significant sign test from being reported as an effect; the pre-registered rule returned inconclusive [14]. Two pairs are too few to estimate noise well. More A/A pairs, and a comparison of the distribution of paired differences with the A/A distribution, would make such a rule more informative.
+
+**A check needs its own validation, and retiring one is a result.** Starvation came from the check bank itself [26], the skeleton replay found check bugs, not model faults [24], and the cross-source check was retired with 0 real hits [15], [22].
+
+**Grounded is not correct.** A verbatim figure can still be wrong by a factor of ten [19]. Provenance checks establish where a number came from, not whether the source was right.
+
+**Test a model in its real role.** ornith passed isolated tool checks and failed the real role (Section 3.2), as hermes3:8b had in the first era [28], [1]. Evaluation in the real role, not in isolation, is the test that counts.
+
+## 9. Limitations
+
+**Labelling.** All labels so far are by one LLM labeller, with user spot-checks only, and no result has been fully labelled by a human (Section 2.4). The audit counts are possibly lower bounds, by a non-independent adjudication; the eight-report validation set has no human review; the W4 spot-check has no recorded result and the W7 spot-check is pending [7], [12], [18]. Full manual human labelling will be done at a later stage. Until then, every labelled number in this paper should be read as provisional.
+
+**Sample sizes.** The audit covers 10 reports plus 8, the diagnostic 10 papers, the probes rows from one run, 5 folders (23 parts) or 33 to 34 saved folders, W4 and W8 3 queries, W8b 8 queries with 2 pairs each plus 2 A/A pairs, and the live invariant one model on 8 queries [7], [5], [19], [12], [50], [14]. Conclusions hold at those units, not at the report or sentence level.
+
+**Design of the A/B.** ornith's baseline differs between two sessions with no established cause; the headline arms are post hoc, labelled in a later session and pooled with inherited duplicates; units are nested in papers; the labeller was not blind to arm; fallback units' place in the denominator is not recorded; and stage 2 inside the real loop has not been run [16], [48]. The diagnostic used single runs under heterogeneous conditions [5].
+
+**Self-assessment.** The labeller and the assistant that drafted this paper belong to the same model family (Claude), and the author built the system under test, so self-preference cannot be ruled out. Per-row label files for the audit, W1 to W3, W4 and W7 are in the repository [21], [15], [12], [18]; the writer A/B labels stay local because the reports quote paper text [16].
+
+**What the design cannot see.** The lexical rules miss contradictions, polarity and relations (Section 5.3), and derived comparison figures may be blocked (Section 6.4). Readability and usefulness to an end reader were not measured, although 23 to 35 percent of ornith's units on clean input ended as verbatim quotes [16]; the fallback rate on live evidence was not measured. Robustness to instructions planted in fetched pages is untested [24].
+
+**Language and scope.** Everything is English except one Spanish query (c4) and one Spanish pattern fix [15], [12], and the four meaning rules are English-only [8]. Second-era results come from one GPU and one serving stack [11]. The project is solo and not peer reviewed [1], [9]. No default model is designated and the pipeline is not merged [11], [6], while the shipped README still names gpt-oss as the default [25]. Overhead is measured only as the W8b latency [6].
+
+## 10. Future Work
+
+The first priority is measurement. The Roadmap proposes a fixed evaluation set with verified reference answers, part-level grading and several runs per arm, so that a change can be proven against measured noise [6]. DeepResearch Bench is a published model for part of this: it scores report quality against reference reports and checks statement-URL support separately, and it found that agents differed little on quality but widely on citation accuracy [52]; its judges are proprietary, so it is a model, not a drop-in [52]. Full manual human labelling is planned for a later stage, replacing the current LLM labels with spot-checks; the Roadmap records writer A/B labelling as waiting on labelling time [6]. Future plans should be committed before running or labelling [6] and should use more A/A pairs.
+
+The second priority is comparison-aware retrieval, in which the same measure is searched for each side and the search language follows a foreign country's side [6], [12]. A writer comparison step makes sense only once comparable pairs exist in the evidence [19]. Planner duplicates remain open after four failed removal methods [28], [24].
+
+The third priority is a shipping decision, covering the default model, the integration shape and the merge, together with stage 2 of the writer A/B, which runs the winning arm inside the real loop on three to four full queries against the shipped writer on the same evidence [6], [16]. Planned robustness work includes an injection red-team test that plants instructions in saved sources and measures their survival through extraction, judge, writer and verifier [24]. A later scholarly-search attempt (W8c) would need a new plan and more pairs [14]. Fine-tuning stays parked [6].
+
+## 11. Conclusion
+
+On one 16 GB consumer GPU, moving evidence selection and citation out of a small model changed which failure dominates. Code now ranks and locates verbatim quotes and owns every source number, and the model writes only short sentences that lexical rules check against the quotes they cite. In 48 live runs of one model on eight queries, no compiled report contained a figure absent from the saved sources [50], [14], a property that verbatim evidence and the writer's rules guarantee together for multi-digit figures, with no control arm. On controlled input, the compiled writer removed the absent figures that ornith's shipped writer produced and lowered its defect rate in the same labelling session, from 24.9 percent to 12.5 and 9.3 percent, with post-hoc variants at 4.4 to 5.0 percent [16]. The same baseline measured 10.9 percent in an earlier session, so the size of the gain is open, and gemma showed no clear gain. Fabrication in the narrow sense, an invented source number or multi-digit figure, stopped being the main problem; whether the audit's meaning-level defects fell on live reports has not been measured. Completeness and measurement took fabrication's place.
+
+The first era reached this point the long way. Every prompt fix was falsified by a live run before a structural fix replaced it. The check bank that grew instead fired only after a problem was written, could not rescue output below a capability floor, and starved its own lower checks when one near the top kept firing [1], [26]. Ten audited reports then held 99 defects, 21 of them severe, and no check had flagged a severe one [7]. The reading versus writing diagnostic found none of the 12 setups graded for reading failing the reading bar, and none of the 13 shown below the writing bar [5]: relative to those bars, the models did worse at writing about their sources than at answering questions on them. Attribution by construction applied the first era's own principle, remove a role's ability instead of instructing it, to evidence and citation. Because the audit under-sampled retrieval, the largest remaining gap later appeared upstream of the writer in two of three queries.
+
+That gap is completeness. None of 36 graded compiled reports made the comparison it was asked for: for two of three queries no evidence set held comparable figures for both sides, and in the third the writer's units kept the pair apart or the model did not compare [19], [12]. A verbatim figure can also be wrong, and no provenance check can tell. Noise limits the measurement of fixes, and every labelled number here stays provisional until full manual labelling.
+
+For others building agents on small local models, this is one project's evidence on one GPU and one serving stack, not a general proof. Section 8 gives a working order: make defect classes impossible before detecting them, treat a prompt sentence as a request, probe before building, test models in their real role, validate the checks, and run A/A pairs before reading an effect. Before adopting a compiled writer, measure the current writer on true-by-construction input; here it paid off only where the baseline was well above the bar.
+
+The work that follows is therefore measurement and retrieval first: a fixed evaluation set with verified reference answers, part-level grading and several runs per arm that can separate a real change from noise, and retrieval that searches for the same measure on both sides of a comparison, because a report cannot compare what its evidence never contained. Once retrieval supplies comparable pairs, the writer will need a unit that sees both sides, and only then is another writer change worth testing.
 
 ## References
 
-This document leads with an engineering narrative rather than a literature review, but the
-underlying project genuinely drew on every source below while designing the mechanisms this paper
-summarizes; they are listed in full rather than only named in passing, per this document's own
-honesty-first stance.
+[1] G. Elles, "Engineering reliable local LLM agents: Lessons from building and evaluating DeepDelve (era-1 whitepaper)," DeepDelve project wiki, page Whitepaper-2026-08. [Online]. Available: https://github.com/g0elles/deepdelve/wiki/Whitepaper-2026-08 (accessed Nov. 24, 2026).
 
-Anthropic. (2025). *How we built our multi-agent research system.* Anthropic Engineering Blog.
+[2] T. Gao, H. Yen, J. Yu, and D. Chen, "Enabling large language models to generate text with citations," in *Proc. EMNLP*, 2023, arXiv:2305.14627.
 
-Asai, A., Wu, Z., Wang, Y., Sil, A., & Hajishirzi, H. (2023). Self-RAG: Learning to retrieve,
-generate, and critique through self-reflection. arXiv:2310.11511.
+[3] D. Rao, E. Wong, and C. Callison-Burch, "Detecting and correcting reference hallucinations in commercial LLMs and deep research agents," arXiv:2604.03173v1, 2026, preprint under review.
 
-Cemri, M., Pan, X., Yang, S., et al. (2025). Why do multi-agent LLM systems fail? (MAST). *NeurIPS
-2025.* arXiv:2503.13657.
+[4] Y. Zhan, T. Fan, L. Huang, Z. Guo, and C. Huang, "Why your deep research agent fails? On hallucination evaluation in full research trajectory," arXiv:2601.22984v3, 2026.
 
-Choi, Y. M., Guo, X., Fung, Y. R., & Wang, Q. (2025). CiteGuard: Faithful citation attribution for
-LLMs via retrieval-augmented validation. arXiv:2510.17853.
+[5] G. Elles, "Comprehension diagnostic: Reading versus writing in local models," DeepDelve project wiki, page Comprehension-Diagnostic. [Online]. Available: https://github.com/g0elles/deepdelve/wiki/Comprehension-Diagnostic (accessed Nov. 24, 2026).
 
-Elkins, K., & Chun, J. (2026). Framing instability in LLM ethical stance: Auditing negation
-sensitivity in moral dilemmas. arXiv:2601.21433.
+[6] G. Elles, "DeepDelve Roadmap," DeepDelve project wiki, page Roadmap, sections "Current obstacles (gap analysis, 2026-11-23)", "Model Evaluation Standard" and "Pending". [Online]. Available: https://github.com/g0elles/deepdelve/wiki/Roadmap (accessed Nov. 24, 2026).
 
-Huang, D., Malwe, G., & Wang, Z. (2025). When agents fail to act: A diagnostic framework for tool
-invocation reliability in multi-agent LLM systems. arXiv:2601.16280.
+[7] G. Elles, "Report defect audit (2026-10-24)," DeepDelve project wiki, page Report-Defect-Audit. [Online]. Available: https://github.com/g0elles/deepdelve/wiki/Report-Defect-Audit (accessed Nov. 24, 2026).
 
-Jwalapuram, P., Lin, H., Li, C., Jiao, F., Wang, S., Ming, Y., Ke, Z., Qin, C., Carenini, G., & Joty,
-S. (2026). The illusion of multi-agent advantage. arXiv:2606.13003.
+[8] G. Elles, "Compiled writer," file `src/writer/compiled.py`, DeepDelve source repository, branch writer-redesign, commit 25d7685. [Online]. Available: https://github.com/g0elles/deepdelve/blob/writer-redesign/src/writer/compiled.py (accessed Nov. 24, 2026).
 
-Kamoi, R., Zhang, Y., Zhang, N., Han, J., & Zhang, R. (2024). When can LLMs actually correct their own
-mistakes? *TACL.* arXiv:2406.01297.
+[9] G. Elles, "DeepDelve: A methodology for reliable open-ended research agents on local models," DeepDelve project wiki, page Methodology. [Online]. Available: https://github.com/g0elles/deepdelve/wiki/Methodology (accessed Nov. 24, 2026).
 
-Karmakar, R., & Chatterjee, J. (2026). AgentFloor: How far up the tool use ladder can small open-weight
-models go? arXiv:2605.00334.
+[10] G. Elles, "Literature review: The writer role," DeepDelve project wiki, page Literature-Review-Writer-Role. [Online]. Available: https://github.com/g0elles/deepdelve/wiki/Literature-Review-Writer-Role (accessed Nov. 24, 2026).
 
-Madaan, A., Tandon, N., Gupta, P., et al. (2023). Self-Refine: Iterative refinement with self-feedback.
-arXiv:2303.17651.
+[11] G. Elles, "Default model," DeepDelve project wiki, page Default-Model. [Online]. Available: https://github.com/g0elles/deepdelve/wiki/Default-Model (accessed Nov. 24, 2026).
 
-Mann, L., Saxena, N., Tandon, S., Sun, C., Toteja, S., & Zhu, K. (2025). Don't think of the white bear:
-Ironic negation in transformer models under cognitive load. arXiv:2511.12381.
+[12] G. Elles, "W4. Comparison asked for, never made: probe plan v3," file `eval/writer_defects/PLAN_W4.md`, DeepDelve source repository, branch writer-redesign, commit 25d7685. [Online]. Available: https://github.com/g0elles/deepdelve/blob/writer-redesign/eval/writer_defects/PLAN_W4.md (accessed Nov. 24, 2026).
 
-Nygard, M. T. (2018). *Release It!: Design and Deploy Production-Ready Software* (2nd ed.). Pragmatic
-Bookshelf.
+[13] OpenAI, "gpt-oss-120b & gpt-oss-20b model card," arXiv:2508.10925, 2025.
 
-Ong, I., Almahairi, A., Wu, V., et al. (2024). RouteLLM: Learning to route LLMs with preference data.
-arXiv:2406.18665.
+[14] G. Elles, "W8b. Scholarly search, second A/B," file `eval/writer_defects/PLAN_W8b.md`, DeepDelve source repository, branch writer-redesign, commit 25d7685. [Online]. Available: https://github.com/g0elles/deepdelve/blob/writer-redesign/eval/writer_defects/PLAN_W8b.md (accessed Nov. 24, 2026).
 
-Shinn, N., Cassano, F., Berman, E., Gopinath, A., Narasimhan, K., & Yao, S. (2023). Reflexion:
-Language agents with verbal reinforcement learning. arXiv:2303.11366.
+[15] G. Elles, "Writer defects from the comparison batches: plan," file `eval/writer_defects/PLAN.md`, DeepDelve source repository, branch writer-redesign, commit 25d7685. [Online]. Available: https://github.com/g0elles/deepdelve/blob/writer-redesign/eval/writer_defects/PLAN.md (accessed Nov. 24, 2026).
 
-Song, T. (2026). Cross-Context Review. arXiv:2603.12123.
+[16] G. Elles, "Writer role A/B results (stage 1)," DeepDelve project wiki, page Writer-Role-AB-Results, including section 5b "Review findings (2026-11-24)". [Online]. Available: https://github.com/g0elles/deepdelve/wiki/Writer-Role-AB-Results (accessed Nov. 24, 2026).
 
-Xu, T., Zhang, D., Mitra, K., & Hruschka, E. (2025). Verification-aware planning for multi-agent
-systems (VeriMAP). *EACL 2026.* arXiv:2510.17109.
+[17] G. Elles, "Commit history of `eval/writer_defects/` (repository) and of the Writer-Role-AB pages (wiki)," DeepDelve source repository and wiki git logs, repository commits 0717572, 2070cc3, 8ea16f4, a93844a, f8f4f5b; wiki commits cdcee34, f48c62c, c6228e2. [Online]. Available: https://github.com/g0elles/deepdelve/commits/writer-redesign and https://github.com/g0elles/deepdelve/wiki/Writer-Role-AB-Protocol/_history (accessed Nov. 24, 2026).
 
-Xu, Z., Zhu, S., Wang, J., Wang, J., Athiwaratkun, B., Wang, C., Zou, J., & Zhang, C. (2026). When
-does divide-and-conquer work for long-context LLM? *ICLR 2026.* arXiv:2506.16411.
+[18] G. Elles, "W7. Entity filter admits entity-silent sentences from a page about the facet's entity," file `eval/writer_defects/PLAN_W7.md`, DeepDelve source repository, branch writer-redesign, commit 25d7685. [Online]. Available: https://github.com/g0elles/deepdelve/blob/writer-redesign/eval/writer_defects/PLAN_W7.md (accessed Nov. 24, 2026).
 
-Yan, S.-Q., Gu, J.-C., Zhu, Y., & Ling, Z.-H. (2024). Corrective Retrieval Augmented Generation.
-arXiv:2401.15884.
+[19] G. Elles, "Writer scope and coverage probes (2026-11-18 to 2026-11-19)," DeepDelve project wiki, page Writer-Scope-And-Coverage-Probes. [Online]. Available: https://github.com/g0elles/deepdelve/wiki/Writer-Scope-And-Coverage-Probes (accessed Nov. 24, 2026).
 
-**Primary sources**: This document synthesizes and re-verifies material drawn directly from the
-project's own `the Methodology page`, `the Roadmap page`, and its GitHub Wiki, specifically the
-[Model-Bakeoff](https://github.com/g0elles/deepdelve/wiki/Model-Bakeoff),
-[Fine-tuning](https://github.com/g0elles/deepdelve/wiki/Fine-tuning), Changelog, and Completed
-pages, which remain the canonical, more detailed record; this paper is a synthesis of that record,
-not a replacement for it. `the Methodology page` retains the deeper technical treatment and full
-in-context application of each source above, for readers who want the deeper academic framing this
-document deliberately does not lead with.
+[20] G. Elles, "Writer role A/B protocol (stage 1)," DeepDelve project wiki, page Writer-Role-AB-Protocol. [Online]. Available: https://github.com/g0elles/deepdelve/wiki/Writer-Role-AB-Protocol (accessed Nov. 24, 2026).
+
+[21] G. Elles, "Defect audit protocol," file `eval/audit_runs/PROTOCOL.md`, DeepDelve source repository, branch writer-redesign, commit 25d7685. [Online]. Available: https://github.com/g0elles/deepdelve/blob/writer-redesign/eval/audit_runs/PROTOCOL.md (accessed Nov. 24, 2026).
+
+[22] G. Elles, "W5. Retire `cross_source_contradiction` and 'Where sources differ'," file `eval/writer_defects/PLAN_W5.md`, DeepDelve source repository, branch writer-redesign, commit 25d7685. [Online]. Available: https://github.com/g0elles/deepdelve/blob/writer-redesign/eval/writer_defects/PLAN_W5.md (accessed Nov. 24, 2026).
+
+[23] G. Elles, "Stage-graph pipeline," file `src/pipeline/run.py`, DeepDelve source repository, branch writer-redesign, commit 25d7685. [Online]. Available: https://github.com/g0elles/deepdelve/blob/writer-redesign/src/pipeline/run.py (accessed Nov. 24, 2026).
+
+[24] G. Elles, "Writer redesign plan," DeepDelve project wiki, page Writer-Redesign-Plan. [Online]. Available: https://github.com/g0elles/deepdelve/wiki/Writer-Redesign-Plan (accessed Nov. 24, 2026).
+
+[25] G. Elles, "DeepDelve README," file `README.md`, DeepDelve source repository, branch writer-redesign, commit 25d7685. [Online]. Available: https://github.com/g0elles/deepdelve/blob/writer-redesign/README.md (accessed Nov. 24, 2026).
+
+[26] G. Elles, "Architecture: The completion-check / writer-dispatch system," DeepDelve project wiki, page Architecture. [Online]. Available: https://github.com/g0elles/deepdelve/wiki/Architecture (accessed Nov. 24, 2026).
+
+[27] G. Elles, "Model bake off," DeepDelve project wiki, page Model-Bakeoff. [Online]. Available: https://github.com/g0elles/deepdelve/wiki/Model-Bakeoff (accessed Nov. 24, 2026).
+
+[28] G. Elles, "Pipeline model comparison (2026-10-25)," DeepDelve project wiki, page Pipeline-Model-Comparison. [Online]. Available: https://github.com/g0elles/deepdelve/wiki/Pipeline-Model-Comparison (accessed Nov. 24, 2026).
+
+[29] M. Cemri *et al.*, "Why do multi-agent LLM systems fail?," in *Proc. NeurIPS Datasets and Benchmarks Track*, 2025, arXiv:2503.13657.
+
+[30] D. Huang, G. Malwe, and Z. Wang, "When agents fail to act: A diagnostic framework for tool invocation reliability in multi-agent LLM systems," arXiv:2601.16280, 2026.
+
+[31] P. Jwalapuram *et al.*, "The illusion of multi-agent advantage," arXiv:2606.13003, 2026.
+
+[32] G. Elles, "Literature review: Bake off findings (Lisbon/Mexico through AgentFloor)," DeepDelve project wiki, page Literature-Review-Bakeoff-Findings-2. [Online]. Available: https://github.com/g0elles/deepdelve/wiki/Literature-Review-Bakeoff-Findings-2 (accessed Nov. 24, 2026).
+
+[33] A. Slobodkin, E. Hirsch, A. Cattan, T. Schuster, and I. Dagan, "Attribute first, then generate: Locally-attributable grounded text generation," in *Proc. ACL*, 2024, arXiv:2403.17104.
+
+[34] T. Schuster *et al.*, "SEMQA: Semi-extractive multi-source question answering," arXiv:2311.04886, 2024.
+
+[35] D. Wan, E. Hirsch, E. Stengel-Eskin, I. Dagan, and M. Bansal, "GenerationPrograms: Fine-grained attribution with executable programs," arXiv:2506.14580, 2025.
+
+[36] M. Grenander, S. Varia, P. Czarnowska, Y. Vyas, K. Halder, and B. Min, "Exploration of plan-guided summarization for narrative texts: The case of small language models," arXiv:2504.09071, 2025.
+
+[37] C. Fierro *et al.*, "Learning to plan and generate text with citations," in *Proc. ACL*, 2024, arXiv:2404.03381.
+
+[38] Z. R. Tam, C.-K. Wu, Y.-L. Tsai, C.-Y. Lin, H.-y. Lee, and Y.-N. Chen, "Let me speak freely? A study on the impact of format restrictions on performance of large language models," in *Proc. EMNLP Industry Track*, 2024, arXiv:2408.02442.
+
+[39] F. Li, A. Zhang, and C. Lv, "Constraint tax in open-weight LLMs: An empirical study of tool calling suppression under structured output constraints," arXiv:2606.25605, 2026.
+
+[40] J. Ray, "The constraint tax: Measuring validity-correctness tradeoffs in structured outputs for small language models," arXiv:2605.26128, 2026.
+
+[41] G. Elles, "Literature review: Verified papers," DeepDelve project wiki, page Literature-Review-Verified-Papers. [Online]. Available: https://github.com/g0elles/deepdelve/wiki/Literature-Review-Verified-Papers (accessed Nov. 24, 2026).
+
+[42] W. Zhou, S. Zhang, H. Poon, and M. Chen, "Context-faithful prompting for large language models," in *Findings of EMNLP*, 2023, arXiv:2303.11315.
+
+[43] G. Elles, "W6. Pronoun 'us' read as the United States in pipeline country detection," file `eval/writer_defects/PLAN_W6.md`, DeepDelve source repository, branch writer-redesign, commit 25d7685. [Online]. Available: https://github.com/g0elles/deepdelve/blob/writer-redesign/eval/writer_defects/PLAN_W6.md (accessed Nov. 24, 2026).
+
+[44] L. Tang, P. Laban, and G. Durrett, "MiniCheck: Efficient fact-checking of LLMs on grounding documents," arXiv:2404.10774, 2024.
+
+[45] G. Elles, "Completion and grounding check registry," file `src/engine/completion.py`, DeepDelve source repository, branch writer-redesign, commit 25d7685. [Online]. Available: https://github.com/g0elles/deepdelve/blob/writer-redesign/src/engine/completion.py (accessed Nov. 24, 2026).
+
+[46] A. Haussmann, "The challenge of achieving attributability in multilingual table-to-text generation with question-answer blueprints," arXiv:2503.23204, 2025.
+
+[47] G. Elles, "W9. Compiled writer ignores --style academic," file `eval/writer_defects/PLAN_W9.md`, DeepDelve source repository, branch writer-redesign, commit 25d7685. [Online]. Available: https://github.com/g0elles/deepdelve/blob/writer-redesign/eval/writer_defects/PLAN_W9.md (accessed Nov. 24, 2026).
+
+[48] G. Elles, "Blind labelling packets for stage 1," file `eval/writer_ab/blind.py`, DeepDelve source repository, branch writer-redesign, commit 25d7685. [Online]. Available: https://github.com/g0elles/deepdelve/blob/writer-redesign/eval/writer_ab/blind.py (accessed Nov. 24, 2026).
+
+[49] G. Elles, "W10. A figure caption chosen as the comparison overview's lead quote (dropped)," file `eval/writer_defects/PLAN_W10.md`, DeepDelve source repository, branch writer-redesign, commit 25d7685. [Online]. Available: https://github.com/g0elles/deepdelve/blob/writer-redesign/eval/writer_defects/PLAN_W10.md (accessed Nov. 24, 2026).
+
+[50] G. Elles, "W8. Scholarly search in the stage-graph pipeline," file `eval/writer_defects/PLAN_W8.md`, DeepDelve source repository, branch writer-redesign, commit 25d7685. [Online]. Available: https://github.com/g0elles/deepdelve/blob/writer-redesign/eval/writer_defects/PLAN_W8.md (accessed Nov. 24, 2026).
+
+[51] H. Joren, J. Zhang, C.-S. Ferng, D.-C. Juan, A. Taly, and C. Rashtchian, "Sufficient context: A new lens on retrieval augmented generation systems," in *Proc. ICLR*, 2025, arXiv:2411.06037.
+
+[52] M. Du, B. Xu, C. Zhu, X. Wang, and Z. Mao, "DeepResearch Bench: A comprehensive benchmark for deep research agents," arXiv:2506.11763, 2025.
+
+## Data Availability
+
+The source code, plan files, scorers and per-row outputs referenced here are in the DeepDelve repository (https://github.com/g0elles/deepdelve), with second-era work on the `writer-redesign` branch at commit 25d7685. The project records cited as wiki pages are in the repository's GitHub wiki. Some model outputs and source texts stay local because they quote licensed material, as the relevant pages state [5], [16].
+
+## Ethics Statement
+
+The work involved no human participants and no personal data. All evaluation inputs are public web pages and open-access papers. The project's audience is researchers, and the report format discloses unverified content through reader notes rather than hiding it.
+
+## Author Contributions (CRediT)
+
+Gabri Elles: Conceptualization, Methodology, Software, Investigation, Validation (spot-checks of LLM labels), Data curation, Supervision, Writing (review and editing). Drafting, analysis assistance and labelling were performed with an AI system, as stated in the AI-use statement.
+
+## Conflict of Interest
+
+The author declares no conflict of interest.
+
+## Funding
+
+This work received no external funding.
+
+## AI-Use Statement
+
+This paper was drafted with Claude (Anthropic) through the academic-research-skills pipeline, from the project's own wiki pages and repository files, under source rules set by the author, and revised after a simulated review panel run by the same model family. All labels reported in the paper (the defect audit, the comprehension and writer A/B labels, the probes, W4 and W7) were produced by an LLM labeller (Claude), blind to model and run where stated; the writer A/B labeller was blind to model and seed but not, in effect, to arm. The author's role in labelling has been spot-checking only, and no result has yet been fully labelled by a human. Full manual human labelling will be done at a later stage. A second machine labeller (gpt-oss:20b) was used in the audit. Much of the project code, including the second-era pipeline and writer, was written with AI assistance (Claude), as the repository commit trailers record. The author reviewed the draft and is responsible for its content.
